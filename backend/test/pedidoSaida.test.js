@@ -85,16 +85,28 @@ test("HTTP: somente Admin pode enviar diretamente ou retirar, mesmo com permiss�
   assert.equal(f.writes(), 0);
 });
 
-test("Admin avança sem inventar aprovação, separação, conferência ou faturamento", async (t) => {
+// Regra de nov/2026: o envio direto exige pedido aprovado (a aprovação libera os
+// benefícios do Natal Premiado). Pedido aguardando aprovação é recusado sem gravação.
+test("Admin não envia diretamente pedido aguardando aprovação e não aprova automaticamente", async (t) => {
   const f = await fixture(t, "aguardando_aprovacao", { conferenciaObrigatoria: true, fechamentoLogisticoObrigatorio: true });
+  const response = await f.request("admin", `${id(100)}/marcar-enviado`);
+  assert.equal(response.status, 409);
+  assert.match(response.body.message, /Aprove o pedido antes/);
+  assert.equal(f.writes(), 0);
+  assert.equal(f.getPedido().status, "aguardando_aprovacao");
+  assert.equal(f.getPedido().aprovacao, undefined);
+});
+
+test("Admin avança pedido aprovado sem inventar separação, conferência ou faturamento", async (t) => {
+  const f = await fixture(t, "aprovado", { conferenciaObrigatoria: true, fechamentoLogisticoObrigatorio: true });
   const response = await f.request("admin", `${id(100)}/marcar-enviado`);
   assert.equal(response.status, 200);
   const pedido = f.getPedido();
   assert.equal(pedido.status, "enviado");
   assert.ok(pedido.dataEnvio instanceof Date);
-  for (const field of ["aprovacao", "conferencia", "fechamentoLogistico", "dataFaturamento"]) assert.equal(pedido[field], undefined);
+  for (const field of ["conferencia", "fechamentoLogistico", "dataFaturamento"]) assert.equal(pedido[field], undefined);
   assert.equal(pedido.historicoStatus.length, 1);
-  assert.equal(pedido.historicoStatus[0].statusAnterior, "aguardando_aprovacao");
+  assert.equal(pedido.historicoStatus[0].statusAnterior, "aprovado");
   assert.equal(pedido.historicoStatus[0].acao, "envio_direto_admin");
   assert.equal(String(pedido.historicoStatus[0].usuarioId), admin._id);
   const evento = response.body.pedido.historicoPedido.find((entry) => entry.tipo === "envio_direto_admin");

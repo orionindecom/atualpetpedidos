@@ -274,10 +274,11 @@ function Catalogo({ distribuidor = null, onTrocarDistribuidor }) {
 
     const alterarQuantidade = (produtoId, quantidade) => {
         setErroPedido("");
-        setQuantidades({
-            ...quantidades,
+        // Atualização funcional: digitação rápida em vários campos não perde valores.
+        setQuantidades((atuais) => ({
+            ...atuais,
             [produtoId]: quantidade,
-        });
+        }));
     };
 
     const linhas = filtrosDisponiveis.linhas || [];
@@ -319,8 +320,8 @@ function Catalogo({ distribuidor = null, onTrocarDistribuidor }) {
                 quantidade: Number(quantidade),
             }));
 
-        if (itens.length === 0 || itens.some((item) => !Number.isFinite(item.quantidade) || item.quantidade < 1 || item.quantidade > 999999)) {
-            setErroPedido("Informe ao menos um produto com quantidade entre 1 e 999999.");
+        if (itens.length === 0 || itens.some((item) => !Number.isInteger(item.quantidade) || item.quantidade < 1 || item.quantidade > 999999)) {
+            setErroPedido("Informe ao menos um produto com quantidade inteira entre 1 e 999999.");
             return;
         }
 
@@ -484,6 +485,8 @@ function Catalogo({ distribuidor = null, onTrocarDistribuidor }) {
                                                     <input
                                                         className={styles.input}
                                                         type="number"
+                                                        inputMode="numeric"
+                                                        step="1"
                                                         id={`quantidade-${produto.id}`}
                                                         aria-label={`Quantidade de ${produto.nome}`}
                                                         min="0"

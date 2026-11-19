@@ -17,3 +17,12 @@ backend/dry-run.json
 backend/simulacao.json
 backend/etapa*.json
 backend/reversao.json
+
+# Evidências e dados de produção (nunca versionar)
+privado/
+
+# Relatórios de execução de scripts (dados comerciais): fora do repositório público.
+# Mantidos apenas os dois arquivos usados como referência pelos testes.
+backend/reports/*
+!backend/reports/dio-animalli.json
+!backend/reports/dio-animalli-investigacao-catalogo.json

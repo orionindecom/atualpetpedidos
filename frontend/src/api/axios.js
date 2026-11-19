@@ -1,6 +1,6 @@
 import axios from "axios";
 import { clearAuthSession } from "../utils/authSession";
-import { notifyProductionDemandUpdate } from "../utils/productionDemandUpdates";
+import { notifyProductionDemandUpdate, pauseAutomaticRefresh } from "../utils/productionDemandUpdates";
 
 const normalizeBaseURL = (url) => url.replace(/\/+$/, "");
 const configuredBaseURL = import.meta.env.VITE_API_URL?.trim();
@@ -33,6 +33,12 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
+    // Limite de requisições atingido: as atualizações automáticas aguardam o
+    // tempo indicado pelo servidor em vez de insistir e prolongar o bloqueio.
+    if (error.response?.status === 429) {
+      pauseAutomaticRefresh(error.response.headers?.["retry-after"]);
+    }
+
     if (error.response?.status === 401 ||
       (error.response?.status === 403 && error.config?.url === '/auth/me')) {
       clearAuthSession();

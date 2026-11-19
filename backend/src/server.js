@@ -55,7 +55,7 @@ app.use(
     },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "X-Operador-Contexto"],
-    exposedHeaders: ["Content-Disposition", "X-Total-Cupons"],
+    exposedHeaders: ["Content-Disposition", "X-Total-Cupons", "Retry-After"],
     credentials: true,
     optionsSuccessStatus: 204,
   })

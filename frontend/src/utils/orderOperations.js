@@ -313,7 +313,22 @@ export const getSeparationCompletionIssues = (pedido, form) => (
   })
 );
 
-export const getConferenceCompletionIssues = (pedido, form) => (
+// Devolução ao estoque de item removido ainda não confirmada bloqueia a conferência.
+const getStockReturnIssues = (pedido) => (pedido.devolucoesEstoque || [])
+  .filter((devolucao) => devolucao.status === "pendente")
+  .map((devolucao) => ({
+    produtoId: String(devolucao.produtoId),
+    nomeProduto: devolucao.nomeProduto,
+    tipo: "devolucao_pendente",
+    message: `${devolucao.nomeProduto}: confirme a devolução de ${devolucao.quantidade} un. ao estoque`,
+  }));
+
+export const getConferenceCompletionIssues = (pedido, form) => [
+  ...getStockReturnIssues(pedido),
+  ...getConferenceItemIssues(pedido, form),
+];
+
+const getConferenceItemIssues = (pedido, form) => (
   (pedido.itens || []).flatMap((item) => {
     const produtoId = String(item.produtoId);
     const requested = Number(item.quantidadeSolicitada ?? item.quantidade ?? 0);

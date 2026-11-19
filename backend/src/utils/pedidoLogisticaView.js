@@ -1,5 +1,6 @@
 import { enrichOrderSeparation } from "./pedidoLogistica.js";
 import { buildOrderAuditTimeline } from "./pedidoAuditoria.js";
+import { alteracoesPendentesDoPedido } from "./pedidoAlteracaoLogistica.js";
 
 const OPERATIONAL_FIELDS = [
   "_id", "__v", "numeroPedido", "clienteId", "nomeResponsavel", "origem", "criadoPor",
@@ -10,7 +11,8 @@ const OPERATIONAL_FIELDS = [
   "fechamentoLogisticoObrigatorio", "fechamentoLogistico", "observacao", "observacaoLogistica",
   "numeroNotaFiscal", "dataFaturamento", "transportadora", "codigoRastreio", "linkRastreio",
   "dataEnvio", "dataEntrega", "retiradoEm", "retiradoPor", "historicoStatus", "ocorrencias", "temDivergencia",
-  "temItemNaoProcessado", "entregaFinalizada",
+  "temItemNaoProcessado", "entregaFinalizada", "alertaLogistica", "historicoCienciasLogistica", "devolucoesEstoque",
+  "alteracaoLogisticaPendente",
 ];
 
 // Também elimina valores em snapshots aninhados e em ocorrências antigas de edição.
@@ -39,6 +41,7 @@ export const sanitizeLogisticsOrder = (pedido) => {
 
   return {
     ...source,
+    alteracoesNaoConferidas: withoutFinancialData(alteracoesPendentesDoPedido(source)),
     historicoPedido: buildOrderAuditTimeline(source, { showPrices: false }),
   };
 };

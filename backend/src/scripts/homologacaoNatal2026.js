@@ -22,6 +22,8 @@ export const CONTAS_HOMOLOGACAO = Object.freeze({
   admin: { email: "admin.natal@homologacao.local", senha: "Natal2026!Admin", nome: "Admin Homologação" },
   comercial: { email: "leticia.natal@homologacao.local", senha: "Natal2026!Leticia", nome: "Letícia (Comercial)" },
   distribuidor: { email: "distribuidor.natal@homologacao.local", senha: "Natal2026!Distribuidor", nome: "João Distribuidor" },
+  logistica: { email: "logistica.natal@homologacao.local", senha: "Natal2026!Logistica", nome: "Equipe Logística (homologação)" },
+  operador: { nome: "Operador Homologação", pin: "4826" },
 });
 
 const replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
@@ -187,6 +189,106 @@ if (process.env.HOMOLOG_MULTIPLOS_CUPONS !== "false") {
   const { ativarMultiplosCupons, migrarMultiplosCupons } = await import("../services/natalMultiplosCuponsService.js");
   await migrarMultiplosCupons({ operador: "Homologação" });
   await ativarMultiplosCupons({ operador: "Homologação" });
+}
+
+// Cenários operacionais (Necessidade de Produção 2.0, pedidos alterados e
+// confirmação de entrega após envio direto). HOMOLOG_OPERACIONAL=false desliga.
+if (process.env.HOMOLOG_OPERACIONAL !== "false") {
+  const { default: OperadorLogistica } = await import("../models/OperadorLogistica.js");
+  const { applyAdminOrderEdit } = await import("../utils/pedidoEdicaoAdmin.js");
+  const { buildStatusHistoryEntry, initializeOrderItemSeparation } = await import("../utils/pedidoLogistica.js");
+  const admin = await Usuario.findOne({ tipo: "admin" });
+  const comercial = await Usuario.findOne({ tipo: "comercial" });
+  await criarConta("logistica", CONTAS_HOMOLOGACAO.logistica);
+  await OperadorLogistica.create({
+    nome: CONTAS_HOMOLOGACAO.operador.nome,
+    pinHash: await bcrypt.hash(CONTAS_HOMOLOGACAO.operador.pin, 10),
+    ativo: true,
+    createdBy: admin._id,
+    updatedBy: admin._id,
+  });
+  const extras = await Produto.create(Array.from({ length: 14 }, (_, indice) => ({
+    nome: `Produto operacional ${String(indice + 1).padStart(2, "0")} (homologação)`,
+    linha: indice % 2 ? "Banho" : "Finalização",
+    categoria: indice % 3 ? "Shampoo" : "Perfume",
+    descricao: "Produto fictício de homologação",
+  })));
+  await PrecoProduto.create(extras.map((produto) => ({ produtoId: produto._id, tabelaPrecoId: tabela._id, valor: 50 })));
+  const catalogo = [...produtos, ...extras];
+  const clientes = [distribuidor, distribuidorCumulativo];
+  const aprovacao = (quando) => ({ aprovadoEm: quando, usuarioId: admin._id, usuarioNome: admin.nomeResponsavel, usuarioTipo: "admin" });
+  const criarOperacional = async ({ cliente, itens, status, minutosAtras }) => {
+    const criadoEm = new Date(agora.getTime() - minutosAtras * 60000);
+    const pedidoOperacional = new Pedido({
+      ...dadosPedido(cliente, 0, status),
+      numeroPedido: await gerarNumeroPedido(),
+      itens: itens.map(([indice, quantidade, separada]) => ({
+        ...initializeOrderItemSeparation({
+          produtoId: catalogo[indice]._id, nomeProduto: catalogo[indice].nome, quantidade,
+          valorUnitario: 50, subtotal: 50 * quantidade,
+        }),
+        ...(separada !== undefined ? { quantidadeSeparada: separada, situacaoSeparacao: separada >= quantidade ? "completo" : separada === 0 ? "indisponivel" : "parcial" } : {}),
+      })),
+      valorTotal: itens.reduce((total, [, quantidade]) => total + 50 * quantidade, 0),
+      conferenciaObrigatoria: true,
+      fechamentoLogisticoObrigatorio: true,
+      aprovacao: aprovacao(criadoEm),
+      historicoStatus: [
+        buildStatusHistoryEntry({ statusAnterior: "aguardando_aprovacao", novoStatus: "aprovado", usuario: admin, now: criadoEm }),
+        ...(status === "separando" ? [buildStatusHistoryEntry({ statusAnterior: "aprovado", novoStatus: "separando", usuario: admin, now: criadoEm })] : []),
+      ],
+      observacao: "Pedido operacional fictício de homologação",
+    });
+    pedidoOperacional.createdAt = criadoEm;
+    await pedidoOperacional.save();
+    return pedidoOperacional;
+  };
+  const separando = [];
+  for (let indice = 0; indice < 9; indice += 1) {
+    separando.push(await criarOperacional({
+      cliente: clientes[indice % 2],
+      status: "separando",
+      minutosAtras: 600 - indice * 30,
+      itens: [[indice % 17, 10 + indice, indice % 4 === 0 ? undefined : 4], [(indice + 3) % 17, 6, 6], [(indice + 5) % 17, 8, indice % 3]],
+    }));
+  }
+  // Alteração comercial depois da entrada em separação: vira "pedido alterado".
+  for (const alvo of separando.slice(0, 2)) {
+    const atual = await Pedido.findById(alvo._id).select("+historicoAlteracoes +ocorrencias +historicoStatus +historicoConferencias");
+    const itensEditados = atual.itens.map((item) => item.toObject());
+    itensEditados[0] = { ...itensEditados[0], quantidade: itensEditados[0].quantidade + 6, subtotal: 50 * (itensEditados[0].quantidade + 6) };
+    itensEditados.push({ produtoId: catalogo[16]._id, nomeProduto: catalogo[16].nome, quantidade: 5, valorUnitario: 50, subtotal: 250 });
+    applyAdminOrderEdit({
+      pedido: atual,
+      itensPedido: itensEditados,
+      valorTotal: itensEditados.reduce((total, item) => total + item.subtotal, 0),
+      observacao: atual.observacao,
+      usuario: comercial,
+    });
+    await atual.save();
+  }
+  // Produto removido depois de separado: devolução ao estoque pendente.
+  {
+    const alvo = separando[2];
+    const atual = await Pedido.findById(alvo._id).select("+historicoAlteracoes +ocorrencias +historicoStatus +historicoConferencias");
+    const separadoCompleto = atual.itens.find((item) => Number(item.quantidadeSeparada) > 0);
+    const itensEditados = atual.itens.filter((item) => item !== separadoCompleto).map((item) => item.toObject());
+    applyAdminOrderEdit({
+      pedido: atual,
+      itensPedido: itensEditados,
+      valorTotal: itensEditados.reduce((total, item) => total + item.subtotal, 0),
+      observacao: atual.observacao,
+      usuario: comercial,
+    });
+    await atual.save();
+  }
+
+  // Envio direto pelo Admin, aguardando a confirmação do distribuidor.
+  const enviado = await criarOperacional({ cliente: distribuidor, status: "aprovado", minutosAtras: 1200, itens: [[1, 3]] });
+  await Pedido.updateOne({ _id: enviado._id }, {
+    $set: { status: "enviado", dataEnvio: agora },
+    $push: { historicoStatus: { ...buildStatusHistoryEntry({ statusAnterior: "aprovado", novoStatus: "enviado", usuario: admin, observacao: "Admin utilizou o avanço direto para Enviado. Etapas intermediárias ignoradas.", now: agora }), acao: "envio_direto_admin" } },
+  });
 }
 
 await import("../server.js");

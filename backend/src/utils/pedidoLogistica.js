@@ -1,5 +1,11 @@
 import { isValidObjectId } from "./validation.js";
 import { buildOrderAuditTimeline } from "./pedidoAuditoria.js";
+import {
+  alertaLogisticaPendente,
+  alteracoesPendentesDoPedido,
+  devolucoesEstoquePendentes,
+  mensagemDevolucoesPendentes,
+} from "./pedidoAlteracaoLogistica.js";
 
 export const PEDIDO_STATUS = Object.freeze([
   "aguardando_aprovacao",
@@ -226,6 +232,10 @@ export const transicoesPermitidasParaPedido = (
     return transicoes.filter((status) => status !== "faturado");
   }
 
+  if (devolucoesEstoquePendentes(pedido).length > 0) {
+    return transicoes.filter((status) => status !== "faturado");
+  }
+
   return transicoes;
 };
 
@@ -276,6 +286,9 @@ export const validarTransicaoPedido = ({
     ? transicoesPermitidasParaPedido(pedido, { admin: true })
     : transicoesPermitidasParaPedido(pedido);
   if (!transicoes.includes(novoStatus)) {
+    if (novoStatus === "faturado" && mensagemDevolucoesPendentes(pedido, "faturar o pedido")) {
+      return { valid: false, message: mensagemDevolucoesPendentes(pedido, "faturar o pedido") };
+    }
     if (
       statusAtual === "separado" &&
       STATUS_APOS_CONFERENCIA.includes(novoStatus) &&
@@ -622,6 +635,7 @@ export const enrichOrderSeparation = (pedido) => {
     )),
     temItemNaoProcessado: itens.some((item) => item.situacaoSeparacao === "pendente"),
     entregaFinalizada: pedidoPossuiEntregaConfirmada(source),
+    alteracaoLogisticaPendente: alertaLogisticaPendente(source),
   };
 };
 
@@ -646,7 +660,7 @@ const validateSeparationItems = (value) => {
       quantidadeInformada === "" ||
       quantidadeInformada === null ||
       quantidadeInformada === undefined ||
-      !Number.isFinite(quantidadeSeparada) ||
+      !Number.isInteger(quantidadeSeparada) ||
       quantidadeSeparada < 0 ||
       quantidadeSeparada > 999999
     ) {
@@ -737,7 +751,7 @@ const validateConference = (value) => {
       quantidadeInformada === "" ||
       quantidadeInformada === null ||
       quantidadeInformada === undefined ||
-      !Number.isFinite(quantidadeConferida) ||
+      !Number.isInteger(quantidadeConferida) ||
       quantidadeConferida < 0 ||
       quantidadeConferida > 999999
     ) {
@@ -993,6 +1007,11 @@ export const sanitizeClientOrder = (pedido) => {
   delete source.ocorrencias;
   delete source.historicoAlteracoes;
   delete source.historicoConferencias;
+  delete source.alertaLogistica;
+  delete source.devolucoesEstoque;
+  delete source.historicoCienciasLogistica;
+  delete source.alteracaoLogisticaPendente;
+  delete source.alteracoesNaoConferidas;
   delete source.versaoOperacional;
   delete source.__v;
   delete source.temDivergencia;
@@ -1013,6 +1032,7 @@ export const enrichInternalOrderDetail = (pedido) => {
   return {
     ...source,
     entregaFinalizada: pedidoPossuiEntregaConfirmada(source),
+    alteracoesNaoConferidas: alteracoesPendentesDoPedido(source),
     historicoPedido: buildOrderAuditTimeline(source),
   };
 };

@@ -1,0 +1,27 @@
+# Pacote enviado ao Cloud Run (gcloud run deploy --source .).
+# Vai somente o necessário para o build (package.json, package-lock.json) e para a
+# execução (src/). Credenciais chegam pelo Secret Manager, nunca pelo pacote.
+
+.gcloudignore
+.git/
+.gitignore
+
+# Credenciais e configuração local
+.env
+.env.*
+*.pem
+*.key
+
+# Dependências: o build instala a partir do package-lock.json
+node_modules/
+
+# Testes, relatórios internos, documentação e scripts operacionais
+test/
+load-tests/
+reports/
+privado/
+coverage/
+*.md
+*.log
+*.tap
+src/scripts/

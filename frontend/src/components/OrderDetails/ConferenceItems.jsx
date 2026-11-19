@@ -63,7 +63,7 @@ function ConferenceItems({
                   type="number"
                   min="0"
                   max={separated}
-                  step="any"
+                  step="1"
                   required
                   value={values[produtoId] ?? ""}
                   onChange={(event) => onChange(produtoId, event.target.value)}

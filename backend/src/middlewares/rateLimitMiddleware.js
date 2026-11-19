@@ -1,3 +1,5 @@
+import jwt from "jsonwebtoken";
+
 const stores = new Map();
 const MAX_KEYS_PER_STORE = 100000;
 
@@ -93,11 +95,52 @@ export const rateLimit = ({
   };
 };
 
-export const generalLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 1000,
-  keyPrefix: "general",
-});
+// Identifica o usuário pela assinatura do JWT, sem consultar o banco. Token
+// ausente, inválido ou expirado conta como visitante (limite por IP).
+export const usuarioDoToken = (req) => {
+  const header = req.headers?.authorization;
+  const secret = process.env.JWT_SECRET;
+  if (typeof header !== "string" || !header.startsWith("Bearer ") || !secret || secret.length < 32) return null;
+  try {
+    const payload = jwt.verify(header.slice(7), secret, { algorithms: ["HS256"] });
+    return payload?.id ? String(payload.id) : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Limite geral em camadas:
+ * - teto por IP para todo o tráfego (contém inundações, inclusive com tokens válidos);
+ * - visitantes: limite por IP, como antes (1000/15 min);
+ * - usuários autenticados: limite próprio por usuário, para que uma equipe atrás do
+ *   mesmo IP (escritório, CD) não esgote um limite compartilhado.
+ * Login, cadastro, PIN e criação de pedidos mantêm limites específicos.
+ */
+export const criarLimiteGeral = ({
+  windowMs = 15 * 60 * 1000,
+  maxAnonimo = 1000,
+  maxUsuario = 1200,
+  maxIp = 6000,
+  prefixo = "general",
+} = {}) => {
+  const teto = rateLimit({ windowMs, max: maxIp, keyPrefix: `${prefixo}-ip` });
+  const anonimo = rateLimit({ windowMs, max: maxAnonimo, keyPrefix: `${prefixo}-anonimo` });
+  const porUsuario = rateLimit({
+    windowMs,
+    max: maxUsuario,
+    keyPrefix: `${prefixo}-usuario`,
+    keyGenerator: (req) => `usuario:${req.limiteUsuarioId}`,
+  });
+  return (req, res, next) => teto(req, res, () => {
+    const usuarioId = usuarioDoToken(req);
+    if (!usuarioId) return anonimo(req, res, next);
+    req.limiteUsuarioId = usuarioId;
+    return porUsuario(req, res, next);
+  });
+};
+
+export const generalLimiter = criarLimiteGeral();
 
 export const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -113,10 +156,16 @@ export const cadastroLimiter = rateLimit({
   keyPrefix: "cadastro",
 });
 
+// Rotas internas ficam depois da autenticação: o limite é por usuário, para que
+// equipes atrás do mesmo IP (escritório, CD) não bloqueiem umas às outras com a
+// atualização automática das telas. Sem usuário, vale o IP. O limite geral por IP continua.
+export const userOrIpKey = (req) => (req.usuario?._id ? `usuario:${req.usuario._id}` : getClientKey(req));
+
 export const adminLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 300,
   keyPrefix: "admin",
+  keyGenerator: userOrIpKey,
 });
 
 export const pedidoLimiter = rateLimit({
@@ -124,6 +173,7 @@ export const pedidoLimiter = rateLimit({
   max: 60,
   message: "Muitos pedidos enviados. Tente novamente mais tarde.",
   keyPrefix: "pedido",
+  keyGenerator: userOrIpKey,
 });
 
 export const pinOperadorLimiter = rateLimit({

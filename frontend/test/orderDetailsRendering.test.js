@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
-import { buildOrderOperationsForm, buildOrderOperationsPayload, updateOrderSeparationForm } from "../src/utils/orderOperations.js";
+import { buildOrderOperationsForm, buildOrderOperationsPayload, getConferenceCompletionIssues, updateOrderSeparationForm } from "../src/utils/orderOperations.js";
 import { formatOrderPickupDate, ORDER_STATUS, formatOrderStatus } from "../src/utils/orderLogistics.js";
 import { summarizeOrders } from "../src/pages/ContaDashboard/orderSummary.js";
 import { orderStatusTone } from "../src/pages/ContaDashboard/orderStatusTone.js";
@@ -197,4 +197,43 @@ test("novo item inicia com separado 0 e faltante 10, sem registrar indisponibili
     const payload = buildOrderOperationsPayload(detail, form);
     assert.equal(payload.separacaoItens.find((entry) => entry.produtoId === "produto-b").quantidadeSeparada, Number(separado));
   }
+});
+
+test("envio direto não aparece para pedido aguardando aprovação e a interface explica o motivo", () => {
+  const props = { onMarkShipped() {}, onMarkCollected() {}, onApprove() {} };
+  const pendente = { status: "aguardando_aprovacao", itens: [item] };
+  const htmlPendente = renderToStaticMarkup(createElement(OrderDetailModal, { detail: pendente, form: buildOrderOperationsForm(pendente), isAdmin: true, ...props }));
+  assert.doesNotMatch(htmlPendente, />Marcar como enviado<\/button>/);
+  assert.match(htmlPendente, /fica disponível somente depois da aprovação/);
+  assert.match(htmlPendente, /APROVAR PEDIDO/);
+  for (const status of ["aprovado", "separando", "faturado"]) {
+    const detail = { status, itens: [item] };
+    const html = renderToStaticMarkup(createElement(OrderDetailModal, { detail, form: buildOrderOperationsForm(detail), isAdmin: true, ...props }));
+    assert.match(html, />Marcar como enviado<\/button>/, status);
+  }
+});
+
+test("devolução ao estoque pendente aparece com confirmação e bloqueia a conferência", () => {
+  const detail = {
+    status: "separado",
+    itens: [item],
+    devolucoesEstoque: [
+      { _id: "d1", produtoId: "p9", nomeProduto: "Perfume 1L", quantidade: 6, status: "pendente", criadaEm: "2026-11-19T15:00:00Z", criadaPor: { usuarioNome: "Letícia" } },
+      { _id: "d2", produtoId: "p8", nomeProduto: "Antigo", quantidade: 2, status: "concluida" },
+    ],
+  };
+  const html = renderToStaticMarkup(createElement(OrderDetailModal, {
+    detail, form: buildOrderOperationsForm(detail), onConfirmStockReturn() {},
+  }));
+  assert.match(html, /Devolução ao estoque pendente/);
+  assert.match(html, /6 un\. — Perfume 1L/);
+  assert.match(html, />Confirmar devolução<\/button>/);
+  assert.doesNotMatch(html, /Antigo/, "devoluções concluídas não aparecem como pendência");
+  const issues = getConferenceCompletionIssues(detail, buildOrderOperationsForm(detail));
+  assert.equal(issues[0].tipo, "devolucao_pendente");
+  assert.match(issues[0].message, /confirme a devolução de 6 un\./);
+  const somenteLeitura = renderToStaticMarkup(createElement(OrderDetailModal, {
+    detail, form: buildOrderOperationsForm(detail), canOperate: false, onConfirmStockReturn() {},
+  }));
+  assert.doesNotMatch(somenteLeitura, />Confirmar devolução<\/button>/);
 });

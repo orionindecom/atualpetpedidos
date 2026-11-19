@@ -190,7 +190,7 @@ export const buildOrderAuditTimeline = (pedido, { showPrices = true } = {}) => {
   }
 
   for (const entry of source.historicoAlteracoes || []) {
-    if (!showPrices && !entry.itens?.length) continue;
+    if (!showPrices && !entry.itens?.length && !entry.observacaoAlterada) continue;
     const itemDetails = (entry.itens || []).slice(0, 10).map((item) => {
       if (item.tipo === "adicionado") {
         return `${item.nomeProduto}: adicionado com ${item.quantidadeNova} unidade(s)`;
@@ -204,6 +204,7 @@ export const buildOrderAuditTimeline = (pedido, { showPrices = true } = {}) => {
       return `${item.nomeProduto}: preço unitário alterado`;
     });
     const remaining = Math.max((entry.itens || []).length - itemDetails.length, 0);
+    if (entry.observacaoAlterada) itemDetails.push("observação do pedido alterada");
     addEvent({
       tipo: "pedido_alterado_admin",
       data: entry.alteradoEm,
@@ -216,6 +217,16 @@ export const buildOrderAuditTimeline = (pedido, { showPrices = true } = {}) => {
         ...(showPrices ? { totalAnterior: entry.totalAnterior, totalNovo: entry.totalNovo } : {}),
         itens: entry.itens,
       },
+    });
+  }
+
+  for (const ciencia of source.historicoCienciasLogistica || []) {
+    addEvent({
+      tipo: "alteracao_conferida_logistica",
+      data: ciencia.conferidoEm,
+      titulo: "Alteração conferida pela Logística",
+      ...userData(ciencia.conferidoPor),
+      detalhes: `${ciencia.alteracoesConferidas} alteração(ões) do pedido revisada(s) pela equipe.`,
     });
   }
 

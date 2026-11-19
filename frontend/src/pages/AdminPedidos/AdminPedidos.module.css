@@ -354,3 +354,17 @@
   }
 }
 .statusBadge[data-status="retirado"] { background: #ccfbf1; color: #115e59; }
+
+.changedBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--brand-accent);
+  border-radius: 999px;
+  background: var(--brand-accent-soft);
+  color: var(--brand-accent-ink);
+  font-size: 12px;
+  font-weight: 700;
+}

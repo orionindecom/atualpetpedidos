@@ -431,6 +431,67 @@ const historicoAlteracaoPedidoSchema = new mongoose.Schema(
       required: true,
       default: undefined,
     },
+    observacaoAlterada: Boolean,
+    // Revisão do alerta da Logística gerada por esta alteração (ausente quando não gera alerta).
+    revisaoLogistica: { type: Number, min: 1 },
+  },
+  { _id: false }
+);
+
+const autorAlertaLogisticaSchema = new mongoose.Schema(
+  {
+    usuarioId: { type: mongoose.Schema.Types.ObjectId, ref: "Usuario", required: true },
+    usuarioNome: { type: String, trim: true, maxlength: 120 },
+    usuarioTipo: { type: String, enum: ["admin", "vendedor", "comercial", "logistica"], required: true },
+    operadorId: { type: mongoose.Schema.Types.ObjectId, ref: "OperadorLogistica" },
+    operadorNome: { type: String, trim: true, maxlength: 120 },
+  },
+  { _id: false }
+);
+
+// Alterações relevantes feitas depois que o pedido entrou na fila da Logística.
+// `revisao` cresce a cada alteração; a ciência registra a revisão conferida.
+// O pedido fica pendente enquanto revisao > revisaoConferida.
+const alertaLogisticaSchema = new mongoose.Schema(
+  {
+    pendente: { type: Boolean, required: true, default: false },
+    revisao: { type: Number, required: true, min: 0, default: 0 },
+    revisaoConferida: { type: Number, required: true, min: 0, default: 0 },
+    alteracoesPendentes: { type: Number, min: 0, default: 0 },
+    primeiraAlteracaoPendenteEm: Date,
+    ultimaAlteracaoEm: Date,
+    ultimaAlteracaoPor: { type: autorAlertaLogisticaSchema, default: undefined },
+    conferidoEm: Date,
+    conferidoPor: { type: autorAlertaLogisticaSchema, default: undefined },
+  },
+  { _id: false }
+);
+
+// Unidades já separadas de um produto removido do pedido. A devolução física só é
+// considerada feita quando a Logística a confirma (operador identificado por PIN).
+const devolucaoEstoqueSchema = new mongoose.Schema(
+  {
+    produtoId: { type: mongoose.Schema.Types.ObjectId, ref: "Produto", required: true },
+    nomeProduto: { type: String, required: true, trim: true, maxlength: 255 },
+    quantidade: { type: Number, required: true, min: 1 },
+    motivo: { type: String, enum: ["item_removido"], required: true },
+    status: { type: String, enum: ["pendente", "concluida"], required: true, default: "pendente" },
+    criadaEm: { type: Date, required: true },
+    criadaPor: { type: autorAlertaLogisticaSchema, required: true },
+    revisaoLogistica: { type: Number, min: 1 },
+    concluidaEm: Date,
+    concluidaPor: { type: autorAlertaLogisticaSchema, default: undefined },
+  },
+  { _id: true }
+);
+
+const cienciaLogisticaSchema = new mongoose.Schema(
+  {
+    revisao: { type: Number, required: true, min: 1 },
+    alteracoesConferidas: { type: Number, required: true, min: 1 },
+    conferidoEm: { type: Date, required: true },
+    conferidoPor: { type: autorAlertaLogisticaSchema, required: true },
+    statusPedido: { type: String, trim: true, maxlength: 40 },
   },
   { _id: false }
 );
@@ -639,6 +700,22 @@ const pedidoSchema = new mongoose.Schema(
       select: false,
     },
 
+    alertaLogistica: {
+      type: alertaLogisticaSchema,
+      default: undefined,
+    },
+
+    historicoCienciasLogistica: {
+      type: [cienciaLogisticaSchema],
+      default: undefined,
+      select: false,
+    },
+
+    devolucoesEstoque: {
+      type: [devolucaoEstoqueSchema],
+      default: undefined,
+    },
+
     fechamentoLogisticoObrigatorio: {
       type: Boolean,
       default: false,
@@ -727,7 +804,11 @@ const pedidoSchema = new mongoose.Schema(
 pedidoSchema.index({ clienteId: 1, createdAt: -1 });
 pedidoSchema.index({ status: 1, createdAt: -1 });
 pedidoSchema.index({ createdAt: -1 });
-pedidoSchema.index({ "historicoStatus.alteradoEm": -1, "historicoStatus.operadorId": 1 });
+// Contador e filtro de pedidos alterados: índice parcial cobre apenas pendências.
+pedidoSchema.index(
+  { status: 1, "alertaLogistica.ultimaAlteracaoEm": -1 },
+  { partialFilterExpression: { "alertaLogistica.pendente": true }, name: "alerta_logistica_pendente" }
+);pedidoSchema.index({ "historicoStatus.alteradoEm": -1, "historicoStatus.operadorId": 1 });
 pedidoSchema.index({ "ocorrencias.criadaEm": -1, "ocorrencias.operadorId": 1 });
 pedidoSchema.index({
   "conferencia.iniciadaEm": -1,

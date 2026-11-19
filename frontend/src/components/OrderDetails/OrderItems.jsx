@@ -64,7 +64,7 @@ function OrderItems({
                   type="number"
                   min="0"
                   max={item.quantidade}
-                  step="any"
+                  step="1"
                   required
                   value={separatedValue ?? ""}
                   onChange={(event) => onSeparationChange(produtoId, event.target.value)}
@@ -74,7 +74,7 @@ function OrderItems({
               )}
             </div>}
             {showFulfillment && <div className={styles.quantityCell} data-shortage={(missing > 0 || excess > 0) || undefined}>
-              <span>{excess > 0 ? "Excedente" : "Faltante"}</span>
+              <span>{excess > 0 ? "Devolver ao estoque" : "Faltante"}</span>
               <strong>{excess > 0 ? excess : missing}</strong>
             </div>}
             {showPrices && (

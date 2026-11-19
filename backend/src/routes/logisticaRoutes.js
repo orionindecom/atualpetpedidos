@@ -4,6 +4,8 @@ import { obterNecessidadeProducao } from "../controllers/necessidadeProducaoCont
 import {
   atualizarPedidoLogistica,
   buscarPedidoLogistica,
+  confirmarCienciaAlteracao,
+  confirmarDevolucaoEstoque,
   gerarPdfSeparacao,
   listarPedidosLogistica,
   obterDashboardLogistica,
@@ -56,6 +58,20 @@ router.patch(
   validateObjectIdParam(),
   exigirContextoOperador,
   atualizarPedidoLogistica
+);
+
+router.post(
+  "/pedidos/:id/alteracoes/ciencia",
+  validateObjectIdParam(),
+  exigirContextoOperador,
+  confirmarCienciaAlteracao
+);
+
+router.post(
+  "/pedidos/:id/devolucoes/:devolucaoId/confirmar",
+  validateObjectIdParam(),
+  exigirContextoOperador,
+  confirmarDevolucaoEstoque
 );
 
 export default router;

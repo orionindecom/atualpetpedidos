@@ -5,6 +5,10 @@ import {
   initializeOrderItemSeparation,
   pedidoPossuiEntregaConfirmada,
 } from "./pedidoLogistica.js";
+import {
+  pedidoNoFluxoLogistico,
+  registrarAlteracaoLogistica,
+} from "./pedidoAlteracaoLogistica.js";
 
 export const STATUS_EDITAVEIS_ADMIN = Object.freeze([
   "aguardando_aprovacao",
@@ -179,6 +183,11 @@ export const applyAdminOrderEdit = ({
     : previousOperationalVersion;
   const previousTotal = Number(pedido.valorTotal || 0);
   const previousStatus = pedido.status;
+  const observationChanged = (pedido.observacao || "").trim() !== (observacao || "").trim();
+  // Somente mudanças físicas ou de observação feitas com o pedido já liberado
+  // para a Logística geram aviso; preço, status e timestamps não contam.
+  const logisticsRelevantChange =
+    (physicalOrderChanged || observationChanged) && pedidoNoFluxoLogistico(previousStatus);
 
   const nextItems = preserveOperationalWork({
     currentItems,
@@ -241,7 +250,11 @@ export const applyAdminOrderEdit = ({
     }));
   }
 
-  if (commercialOrderChanged) {
+  const logisticsRevision = logisticsRelevantChange
+    ? registrarAlteracaoLogistica({ pedido, usuario, now })
+    : undefined;
+
+  if (commercialOrderChanged || observationChanged) {
     pedido.historicoAlteracoes ||= [];
     pedido.historicoAlteracoes.push({
       alteradoEm: now,
@@ -251,8 +264,54 @@ export const applyAdminOrderEdit = ({
       totalAnterior: previousTotal,
       totalNovo: Number(valorTotal),
       itens: changes,
+      ...(observationChanged ? { observacaoAlterada: true } : {}),
+      ...(logisticsRevision ? { revisaoLogistica: logisticsRevision } : {}),
     });
+  }
 
+  // Unidades já separadas que deixaram de fazer parte do pedido precisam de ação
+  // física da Logística: o sistema registra a instrução em vez de descartar o trabalho.
+  const returnToStock = physicalChanges.flatMap((change) => {
+    const separated = Number(change.quantidadeSeparadaNoMomento || 0);
+    if (change.tipo === "removido" && separated > 0) {
+      return [`${change.nomeProduto}: removido do pedido. Devolver ao estoque ${separated} un. já separadas.`];
+    }
+    if (change.tipo === "quantidade_alterada" && separated > Number(change.quantidadeNova)) {
+      return [`${change.nomeProduto}: pedido reduzido para ${change.quantidadeNova} un. com ${separated} un. separadas. Devolver ao estoque ${separated - Number(change.quantidadeNova)} un. e corrigir a separação.`];
+    }
+    return [];
+  });
+  // Item removido com unidades separadas: fica uma devolução pendente que só a
+  // Logística encerra, confirmando a devolução física (não basta ver o aviso).
+  // Redução abaixo do separado é regularizada corrigindo a separação do item.
+  const removedWithSeparation = physicalChanges.filter((change) => (
+    change.tipo === "removido" && Number(change.quantidadeSeparadaNoMomento || 0) > 0
+  ));
+  if (removedWithSeparation.length > 0) {
+    pedido.devolucoesEstoque ||= [];
+    pedido.devolucoesEstoque.push(...removedWithSeparation.map((change) => ({
+      produtoId: change.produtoId,
+      nomeProduto: change.nomeProduto,
+      quantidade: Number(change.quantidadeSeparadaNoMomento),
+      motivo: "item_removido",
+      status: "pendente",
+      criadaEm: now,
+      criadaPor: buildOrderEditor(usuario),
+      ...(logisticsRevision ? { revisaoLogistica: logisticsRevision } : {}),
+    })));
+  }
+
+  if (returnToStock.length > 0) {
+    pedido.ocorrencias ||= [];
+    pedido.ocorrencias.push(...returnToStock.map((conteudo) => buildOccurrenceEntry({
+      conteudo,
+      tipo: "informacao_operacional",
+      usuario,
+      now,
+    })));
+  }
+
+  if (commercialOrderChanged) {
     pedido.ocorrencias ||= [];
     pedido.ocorrencias.push(buildOccurrenceEntry({
       conteudo: `Pedido alterado: ${changes.length} alteração(ões) de item; total de R$ ${previousTotal.toFixed(2)} para R$ ${Number(valorTotal).toFixed(2)}.${physicalOrderChanged ? " Separação e conferência foram reconciliadas com a versão atual." : ""}`,
@@ -266,6 +325,8 @@ export const applyAdminOrderEdit = ({
     changes,
     physicalOrderChanged,
     commercialOrderChanged,
+    observationChanged,
+    logisticsRevision,
     previousOperationalVersion,
     nextOperationalVersion,
     separationReopened: precisaReabrirSeparacao,

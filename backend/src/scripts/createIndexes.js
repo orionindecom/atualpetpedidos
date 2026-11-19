@@ -26,6 +26,7 @@ const run = async () => {
     import("../models/TabelaPreco.js"),
     import("../models/PrecoProduto.js"),
     import("../models/Pedido.js"),
+    import("../models/ContadorPedido.js"),
     import("../models/OperadorLogistica.js"),
     import("../models/MaterialMarketing.js"),
     import("../models/BannerMarketing.js"),
@@ -44,7 +45,14 @@ const run = async () => {
   ]);
   const { NatalExportacao } = await import("../models/NatalCampanhaEstado.js");
 
-  for (const model of [...models.map((module) => module.default), NatalExportacao]) {
+  // INDEX_MODELS=Pedido limita a execução aos modelos indicados (ex.: publicar só
+  // os índices de pedidos sem criar, ao mesmo tempo, índices pendentes de outras coleções).
+  const somente = (process.env.INDEX_MODELS || "").split(",").map((nome) => nome.trim()).filter(Boolean);
+  const todos = [...models.map((module) => module.default), NatalExportacao];
+  const desconhecidos = somente.filter((nome) => !todos.some((model) => model.modelName === nome));
+  if (desconhecidos.length > 0) throw new Error(`Modelos desconhecidos em INDEX_MODELS: ${desconhecidos.join(", ")}`);
+
+  for (const model of todos.filter((item) => somente.length === 0 || somente.includes(item.modelName))) {
     await model.createIndexes();
     console.log(`${model.modelName}: índices verificados`);
   }

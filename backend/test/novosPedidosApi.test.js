@@ -13,6 +13,7 @@ import Produto from "../src/models/Produto.js";
 import PrecoProduto from "../src/models/PrecoProduto.js";
 import TabelaPreco from "../src/models/TabelaPreco.js";
 import OperadorLogistica from "../src/models/OperadorLogistica.js";
+import ContadorPedido from "../src/models/ContadorPedido.js";
 import { signOperatorContext } from "../src/utils/operadorLogistica.js";
 import carteiraRouter from "../src/routes/carteiraRoutes.js";
 import usuarioRouter from "../src/routes/usuarioRoutes.js";
@@ -63,6 +64,10 @@ async function fixture(t) {
     return [{ produtos: [{ id: produto._id, nome: produto.nome, preco: tabelaId === id(50) ? 10 : 25 }], total: [{ quantidade: 1 }] }];
   } }));
   t.mock.method(Pedido, "countDocuments", async () => pedidos.length);
+  // Numeração atômica sem banco: contador já existente no dia.
+  let sequencialPedido = 0;
+  t.mock.method(ContadorPedido, "exists", async () => ({ _id: "contador" }));
+  t.mock.method(ContadorPedido, "findOneAndUpdate", () => query({ seq: ++sequencialPedido }));
   t.mock.method(Pedido, "create", async (data) => {
     const pedido = new Pedido({ ...data, __v: 0, _id: id(200 + pedidos.length), createdAt: new Date() });
     await pedido.validate();

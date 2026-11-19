@@ -165,3 +165,49 @@ select.statusFilter { padding-right: 8px; padding-left: 8px; font-size: 13px; }
   .orderCard > button { grid-column: 1 / -1; width: 100%; }
 }
 .statusBadge[data-status="retirado"] { border-color: #99f6e4; background: #f0fdfa; color: #115e59; }
+
+/* Pedidos alterados */
+.quickFilter[data-variant="changed"] { white-space: normal; line-height: 1.2; }
+.quickFilter[data-variant="changed"] input { flex: 0 0 auto; accent-color: var(--brand-accent); }
+.changedFilterNotice {
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--brand-accent);
+  border-left-width: 5px;
+  border-radius: 8px;
+  background: var(--brand-accent-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.changedFilterNotice div { display: grid; gap: 2px; }
+.changedFilterNotice strong { color: var(--brand-accent-ink); font-size: 14px; }
+.changedFilterNotice span { color: var(--text-secondary); font-size: 12px; }
+.changedFilterNotice button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--brand-accent-strong);
+  border-radius: var(--radius-medium);
+  background: var(--surface-primary);
+  color: var(--brand-accent-ink);
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.orderCard[data-changed] { box-shadow: inset 4px 0 0 var(--brand-accent); }
+.changedBadge {
+  margin-top: 4px;
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--brand-accent-soft);
+  color: var(--brand-accent-ink) !important;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: normal;
+}
+@media (max-width: 640px) {
+  .changedFilterNotice { flex-direction: column; align-items: stretch; }
+  .changedFilterNotice button { width: 100%; }
+}

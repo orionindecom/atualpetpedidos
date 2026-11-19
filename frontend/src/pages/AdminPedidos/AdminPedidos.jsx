@@ -12,6 +12,7 @@ import { useModalDialog } from "../../hooks/useModalDialog";
 import { useDialogVisualViewport } from "../../hooks/useDialogVisualViewport";
 import { useFeedback } from "../../components/Feedback/feedbackContext";
 import { getApiErrorMessage } from "../../utils/apiErrors";
+import { createLatestRequestGuard, REFRESH_INTERVALS, subscribeOrderUpdates } from "../../utils/productionDemandUpdates";
 import styles from "./AdminPedidos.module.css";
 import {
   abrirOuBaixarPdfPedido,
@@ -53,6 +54,8 @@ function AdminPedidos() {
   const [downloadingReportPdf, setDownloadingReportPdf] = useState(false);
   const [deletingOrder, setDeletingOrder] = useState(false);
   const [adminActionBusy, setAdminActionBusy] = useState(false);
+  const [acknowledgingChange, setAcknowledgingChange] = useState(false);
+  const [confirmingStockReturn, setConfirmingStockReturn] = useState("");
   const { dialog, toast } = useFeedback();
   const [detailFeedback, setDetailFeedback] = useState(null);
 
@@ -80,6 +83,24 @@ function AdminPedidos() {
     }
 
     carregarDadosIniciais();
+  }, []);
+
+  // A lista era carregada uma única vez: confirmações feitas pelo distribuidor
+  // (ex.: recebimento após envio direto) só apareciam após recarregar a página.
+  useEffect(() => {
+    let ativo = true;
+    const guard = createLatestRequestGuard();
+    const atualizarLista = () => {
+      const atual = guard.next();
+      return api.get("/pedidos")
+        .then((response) => { if (ativo && atual()) setPedidos(response.data); })
+        .catch(() => { /* Mantém a lista atual; a próxima revalidação tenta novamente. */ });
+    };
+    const cancelar = subscribeOrderUpdates(atualizarLista, { intervalMs: REFRESH_INTERVALS.adminPedidos });
+    return () => {
+      ativo = false;
+      cancelar();
+    };
   }, []);
 
   const moeda = (valor) =>
@@ -125,6 +146,8 @@ function AdminPedidos() {
         : `/pedidos/${pedidoId}/aprovacao`);
       const pedido = isAdmin ? response.data.pedido : response.data;
       setDetail(pedido);
+      // O detalhe sempre vem do servidor; o cartão da lista acompanha o mesmo estado.
+      setPedidos((current) => current.map((item) => (item._id === pedido._id ? { ...item, ...pedido } : item)));
       setTransitions(isAdmin ? response.data.transicoesPermitidas || [] : []);
       setOperationsForm(buildOrderOperationsForm(pedido));
     } catch (error) {
@@ -274,6 +297,49 @@ function AdminPedidos() {
     }
   };
 
+  const confirmarCienciaAlteracao = async () => {
+    if (!detail?.alertaLogistica || acknowledgingChange) return;
+    setAcknowledgingChange(true);
+    setDetailFeedback(null);
+    try {
+      const response = await api.post(`/logistica/pedidos/${detail._id}/alteracoes/ciencia`, {
+        revisao: detail.alertaLogistica.revisao,
+      });
+      setDetail(response.data.pedido);
+      setTransitions(response.data.transicoesPermitidas || []);
+      setOperationsForm(buildOrderOperationsForm(response.data.pedido));
+      atualizarPedidoNaLista(response.data.pedido);
+      setDetailFeedback({ type: "success", message: response.data.message });
+    } catch (error) {
+      const atualizado = error.response?.data?.pedido;
+      if (atualizado) {
+        setDetail(atualizado);
+        setOperationsForm(buildOrderOperationsForm(atualizado));
+      }
+      setDetailFeedback({ type: "error", message: getApiErrorMessage(error, "Não foi possível registrar a conferência da alteração") });
+    } finally {
+      setAcknowledgingChange(false);
+    }
+  };
+
+  const confirmarDevolucaoEstoque = async (devolucao) => {
+    if (!detail || confirmingStockReturn) return;
+    setConfirmingStockReturn(String(devolucao._id));
+    setDetailFeedback(null);
+    try {
+      const response = await api.post(`/logistica/pedidos/${detail._id}/devolucoes/${devolucao._id}/confirmar`, {});
+      setDetail(response.data.pedido);
+      setTransitions(response.data.transicoesPermitidas || []);
+      setOperationsForm(buildOrderOperationsForm(response.data.pedido));
+      atualizarPedidoNaLista(response.data.pedido);
+      setDetailFeedback({ type: "success", message: response.data.message });
+    } catch (error) {
+      setDetailFeedback({ type: "error", message: getApiErrorMessage(error, "Não foi possível confirmar a devolução") });
+    } finally {
+      setConfirmingStockReturn("");
+    }
+  };
+
   const baixarPdfSeparacao = async () => {
     setDownloadingSeparationPdf(true);
     try {
@@ -365,6 +431,13 @@ function AdminPedidos() {
         produtoId,
         quantidade: Number(quantidade),
       }));
+
+    if (itens.some((item) => !Number.isInteger(item.quantidade) || item.quantidade > 999999)) {
+      toast.warning("Quantidade inválida", {
+        description: "Use apenas quantidades inteiras entre 1 e 999999.",
+      });
+      return;
+    }
 
     if (itens.length === 0) {
       toast.warning("Pedido sem itens", {
@@ -508,6 +581,10 @@ function AdminPedidos() {
                   {formatarStatus(pedido.status === "retirado" ? "retirado" : pedido.entregaFinalizada ? "entregue" : pedido.status)}
                 </span>
 
+                {pedido.alteracaoLogisticaPendente && (
+                  <span className={styles.changedBadge}>Alterado — aguardando ciência da Logística</span>
+                )}
+
                 <strong>Total: {moeda(pedido.valorTotal)}</strong>
               </div>
 
@@ -546,6 +623,10 @@ function AdminPedidos() {
             adminActionBusy={adminActionBusy}
             onMarkShipped={() => registrarSaidaAdmin("enviado")}
             onMarkCollected={() => registrarSaidaAdmin("retirado")}
+            onAcknowledgeChange={isAdmin ? confirmarCienciaAlteracao : undefined}
+            acknowledgingChange={acknowledgingChange}
+            onConfirmStockReturn={isAdmin ? confirmarDevolucaoEstoque : undefined}
+            confirmingStockReturn={confirmingStockReturn}
             feedback={detailFeedback}
             onClose={fecharDetalhes}
             onSubmit={salvarOperacao}
@@ -628,6 +709,7 @@ function AdminPedidos() {
                           type="number"
                           inputMode="numeric"
                           step="1"
+                          max="999999"
                           aria-label={`Quantidade de ${produto.nome}`}
                           min="0"
                           value={quantidadesModal[produto._id] ?? ""}

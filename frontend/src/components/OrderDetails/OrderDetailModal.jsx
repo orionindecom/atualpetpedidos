@@ -15,6 +15,8 @@ import { useModalDialog } from "../../hooks/useModalDialog";
 import OrderItems from "./OrderItems";
 import OrderPickupDetails from "./OrderPickupDetails";
 import ConferenceItems from "./ConferenceItems";
+import OrderChangeNotice from "./OrderChangeNotice";
+import StockReturnPanel from "./StockReturnPanel";
 import styles from "./OrderDetails.module.css";
 
 const CONFERENCE_STATUS_LABELS = {
@@ -68,6 +70,10 @@ function OrderDetailModal({
   onDeleteOrder,
   onMarkShipped,
   onMarkCollected,
+  onAcknowledgeChange,
+  acknowledgingChange = false,
+  onConfirmStockReturn,
+  confirmingStockReturn = "",
   campaignSlot = null,
 }) {
   const timeline = detail.historicoPedido || [];
@@ -142,7 +148,7 @@ function OrderDetailModal({
 
         <div className={styles.modalContent}>
           <div className={styles.modalHeaderActions}>
-            {isAdmin && !terminal && detail.status !== "enviado" && onMarkShipped && (
+            {isAdmin && !terminal && !pendingApproval && detail.status !== "enviado" && onMarkShipped && (
               <button type="button" disabled={adminActionBusy || saving || conferenceBusy || approving} onClick={onMarkShipped}>
                 Marcar como enviado
               </button>
@@ -199,6 +205,20 @@ function OrderDetailModal({
             </div>
           )}
 
+          <OrderChangeNotice
+            detail={detail}
+            canAcknowledge={canOperate && !terminal}
+            busy={acknowledgingChange}
+            onAcknowledge={onAcknowledgeChange}
+          />
+
+          <StockReturnPanel
+            detail={detail}
+            canConfirm={canOperate}
+            busyId={confirmingStockReturn}
+            onConfirm={onConfirmStockReturn}
+          />
+
           {terminal && (
             <div className={styles.terminalNotice} role="status">
               <strong>{flowStage.title}</strong>
@@ -211,6 +231,9 @@ function OrderDetailModal({
               <div>
                 <strong>Aguardando aprovação administrativa</strong>
                 <p>A Logística ainda não pode acessar ou separar este pedido.</p>
+                {isAdmin && onMarkShipped && (
+                  <p>O envio direto (Marcar como enviado) fica disponível somente depois da aprovação, que libera os benefícios do Natal Premiado.</p>
+                )}
               </div>
               {canApprove && (
                 <button type="button" disabled={approving} onClick={onApprove}>

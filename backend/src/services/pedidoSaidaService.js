@@ -6,9 +6,11 @@ import {
   getSeparationCompletionBlockers,
   pedidoExigeConferencia,
   pedidoExigeFechamentoLogistico,
+  pedidoAguardandoAprovacao,
   pedidoPossuiEntregaConfirmada,
   PEDIDO_STATUS,
 } from "../utils/pedidoLogistica.js";
+import { mensagemDevolucoesPendentes } from "../utils/pedidoAlteracaoLogistica.js";
 
 export class PedidoSaidaError extends Error {
   constructor(statusCode, message) {
@@ -23,7 +25,16 @@ export const validarSaidaAdministrativa = (pedido, destino) => {
   if (pedidoPossuiEntregaConfirmada(pedido) || ["cancelado", "enviado"].includes(pedido.status)) {
     throw new PedidoSaidaError(409, "Este pedido já saiu da operação ou foi cancelado");
   }
+  // O avanço excepcional não substitui a aprovação: é ela que libera o pedido para
+  // a operação e os benefícios do Natal Premiado. Sair de "aguardando aprovação"
+  // só é possível pela ação de aprovar (ou cancelar), então qualquer outro status
+  // indica pedido já aprovado (ou legado anterior ao fluxo de aprovação).
+  if (destino === "enviado" && pedidoAguardandoAprovacao(pedido)) {
+    throw new PedidoSaidaError(409, "Aprove o pedido antes de marcá-lo como enviado. A aprovação libera o pedido para a operação e os benefícios do Natal Premiado.");
+  }
   if (destino === "retirado") {
+    const devolucoes = mensagemDevolucoesPendentes(pedido, "registrar a retirada");
+    if (devolucoes) throw new PedidoSaidaError(409, devolucoes);
     if (!["separado", "faturado"].includes(pedido.status)) {
       throw new PedidoSaidaError(409, "Conclua as etapas de preparação do pedido antes da retirada");
     }
@@ -42,7 +53,7 @@ export const registrarSaidaAdministrativa = async ({ pedidoId, destino, usuario 
   if (usuario?.tipo !== "admin") throw new PedidoSaidaError(403, "Ação exclusiva do Admin");
   if (!["enviado", "retirado"].includes(destino)) throw new PedidoSaidaError(400, "Destino inválido");
   const pedido = await Pedido.findById(pedidoId)
-    .select("+historicoStatus +ocorrencias +historicoAlteracoes +historicoConferencias");
+    .select("+historicoStatus +ocorrencias +historicoAlteracoes +historicoConferencias +historicoCienciasLogistica");
   if (!pedido) throw new PedidoSaidaError(404, "Pedido não encontrado");
   validarSaidaAdministrativa(pedido, destino);
   if (pedido.status === destino) return pedido;
@@ -84,7 +95,7 @@ export const registrarSaidaAdministrativa = async ({ pedidoId, destino, usuario 
     $push: { historicoStatus: historico },
     $inc: { __v: 1 },
   }, { returnDocument: "after", runValidators: true })
-    .select("+historicoStatus +ocorrencias +historicoAlteracoes +historicoConferencias");
+    .select("+historicoStatus +ocorrencias +historicoAlteracoes +historicoConferencias +historicoCienciasLogistica");
   if (atualizado) return atualizado;
   const atual = await Pedido.findById(pedidoId).select("+historicoStatus");
   if (atual?.status === destino) return atual;

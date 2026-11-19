@@ -6,6 +6,7 @@ import {
   formatOrderDate,
   formatOrderStatus,
 } from "../../utils/orderLogistics";
+import { REFRESH_INTERVALS, subscribeOrderUpdates } from "../../utils/productionDemandUpdates";
 import styles from "./LogisticaDashboard.module.css";
 
 const metricCards = [
@@ -23,16 +24,34 @@ function LogisticaDashboard() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const controller = new AbortController();
-    api.get("/logistica/dashboard", { signal: controller.signal })
-      .then((response) => setData(response.data))
-      .catch((requestError) => {
-        if (requestError.code !== "ERR_CANCELED") {
-          setError(requestError.response?.data?.message || "Não foi possível carregar o painel");
-        }
-      });
-    return () => controller.abort();
+    let controller;
+    const load = () => {
+      controller?.abort();
+      const request = new AbortController();
+      controller = request;
+      return api.get("/logistica/dashboard", { signal: request.signal })
+        .then((response) => {
+          setData(response.data);
+          setError("");
+        })
+        .catch((requestError) => {
+          if (requestError.code !== "ERR_CANCELED") {
+            setError(requestError.response?.data?.message || "Não foi possível carregar o painel");
+          }
+        });
+    };
+    load();
+    // O contador de pedidos alterados acompanha edições feitas pelo Comercial.
+    const unsubscribe = subscribeOrderUpdates(load, { intervalMs: REFRESH_INTERVALS.logisticaDashboard });
+    return () => {
+      unsubscribe();
+      controller?.abort();
+    };
   }, []);
+
+  const alterados = Number(data?.metricas?.pedidosAlterados || 0);
+  // Backend anterior não informa o indicador: o bloco não aparece com um zero enganoso.
+  const indicadorAlterados = data?.metricas && Object.hasOwn(data.metricas, "pedidosAlterados");
 
   return (
     <>
@@ -52,6 +71,25 @@ function LogisticaDashboard() {
           </div>
         ) : (
           <>
+            {indicadorAlterados && <section
+              className={styles.changedHighlight}
+              data-empty={alterados === 0}
+              aria-labelledby="pedidos-alterados-titulo"
+            >
+              <span className={styles.changedCount} aria-hidden="true">{alterados}</span>
+              <div>
+                <h2 id="pedidos-alterados-titulo">Pedidos alterados</h2>
+                <p>
+                  {alterados === 0
+                    ? "Nenhuma alteração pendente de revisão pela Logística."
+                    : `${alterados} ${alterados === 1 ? "pedido sofreu alterações e precisa" : "pedidos sofreram alterações e precisam"} ser revisado${alterados === 1 ? "" : "s"} pela Logística.`}
+                </p>
+              </div>
+              <Link to="/logistica/pedidos?alterados=true">
+                {alterados === 0 ? "Ver pedidos" : "Ver pedidos alterados"}
+              </Link>
+            </section>}
+
             <section className={styles.metrics} aria-label="Indicadores de logística">
               {metricCards.map(([key, label, description]) => (
                 <article key={key}>

@@ -35,7 +35,6 @@ import {
   isOptionalString,
   isValidObjectId,
   sendServerError,
-  toPositiveNumber,
 } from "../utils/validation.js";
 
 const statusPermitidos = new Set(PEDIDO_STATUS);
@@ -45,6 +44,15 @@ const validarItens = (itens) => (
   itens.length > 0 &&
   itens.length <= 200
 );
+
+// Pedidos trabalham com unidades inteiras; frações geravam itens impossíveis de separar.
+const quantidadeValida = (value) => {
+  const quantidade = Number(value);
+  return Number.isInteger(quantidade) && quantidade >= 1 && quantidade <= 999999;
+};
+
+// Valores monetários são gravados em centavos exatos para evitar resíduos de ponto flutuante.
+const arredondarMoeda = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 
 const MAX_TENTATIVAS_NUMERO_PEDIDO = 5;
 
@@ -57,7 +65,8 @@ const criarPedidoComNumeroUnico = async (dadosPedido) => {
     try {
       return await Pedido.create({
         ...dadosPedido,
-        numeroPedido: await gerarNumeroPedido(),
+        // Após uma colisão, o contador é realinhado com os números já gravados.
+        numeroPedido: await gerarNumeroPedido({ sincronizar: tentativa > 1 }),
       });
     } catch (error) {
       const colisaoNumeroPedido =
@@ -80,13 +89,12 @@ const montarItensPedido = async (itens, tabelaPrecoId) => {
   const itensValidos = itens
     .map((item) => ({
       produtoId: item?.produtoId,
-      quantidade: toPositiveNumber(item?.quantidade),
+      quantidade: Number(item?.quantidade),
     }))
     .filter(
       (item) =>
         isValidObjectId(item.produtoId) &&
-        item.quantidade &&
-        item.quantidade <= 999999
+        quantidadeValida(item.quantidade)
     );
 
   if (itensValidos.length === 0) {
@@ -126,9 +134,9 @@ const montarItensPedido = async (itens, tabelaPrecoId) => {
       continue;
     }
 
-    const subtotal = valorUnitario * item.quantidade;
+    const subtotal = arredondarMoeda(valorUnitario * item.quantidade);
 
-    valorTotal += subtotal;
+    valorTotal = arredondarMoeda(valorTotal + subtotal);
 
     itensPedido.push(initializeOrderItemSeparation({
       produtoId: produto._id,
@@ -155,8 +163,7 @@ export const criarPedido = async (req, res) => {
     }
 
     if (!validarItens(itens) || !isOptionalString(observacao, 1000) ||
-      itens.some((item) => !isValidObjectId(item?.produtoId) ||
-        !toPositiveNumber(item?.quantidade) || Number(item.quantidade) < 1 || Number(item.quantidade) > 999999) ||
+      itens.some((item) => !isValidObjectId(item?.produtoId) || !quantidadeValida(item?.quantidade)) ||
       new Set(itens.map((item) => String(item.produtoId))).size !== itens.length) {
       return res.status(400).json({
         message: "Dados do pedido inválidos",
@@ -318,7 +325,7 @@ export const buscarPedidoPorId = async (req, res) => {
     const gestorComercial = hasPermission(req.usuario, "pedidosTodos");
     const query = Pedido.findById(req.params.id);
     if (gestorComercial) {
-      query.select("+historicoStatus +observacaoLogistica +ocorrencias +historicoAlteracoes +historicoConferencias");
+      query.select("+historicoStatus +observacaoLogistica +ocorrencias +historicoAlteracoes +historicoConferencias +historicoCienciasLogistica");
     }
     const pedido = await query;
 
@@ -373,7 +380,7 @@ export const gerarPdf = async (req, res) => {
 export const gerarRelatorioPedidoAdmin = async (req, res) => {
   try {
     const pedido = await Pedido.findById(req.params.id)
-      .select("+historicoStatus +observacaoLogistica +ocorrencias +historicoAlteracoes +historicoConferencias")
+      .select("+historicoStatus +observacaoLogistica +ocorrencias +historicoAlteracoes +historicoConferencias +historicoCienciasLogistica")
       .lean()
       .maxTimeMS(5000);
 
@@ -530,6 +537,9 @@ export const atualizarPedidoAdmin = async (req, res) => {
 
     if (
       !validarItens(itens) ||
+      // Itens inválidos ou repetidos eram descartados em silêncio na edição.
+      itens.some((item) => !isValidObjectId(item?.produtoId) || !quantidadeValida(item?.quantidade)) ||
+      new Set(itens.map((item) => String(item.produtoId))).size !== itens.length ||
       !isOptionalString(observacao, 1000) ||
       !Number.isInteger(Number(versaoPedido)) ||
       Number(versaoPedido) < 0
@@ -540,7 +550,7 @@ export const atualizarPedidoAdmin = async (req, res) => {
     }
 
     let pedido = await Pedido.findById(req.params.id)
-      .select("+historicoStatus +ocorrencias +historicoAlteracoes +historicoConferencias");
+      .select("+historicoStatus +ocorrencias +historicoAlteracoes +historicoConferencias +historicoCienciasLogistica");
 
     if (!pedido) {
       return res.status(404).json({
@@ -581,6 +591,17 @@ export const atualizarPedidoAdmin = async (req, res) => {
       });
     }
 
+    // Antes, itens sem preço ou inativos sumiam do pedido sem aviso ao salvar.
+    if (itensPedido.length !== itens.length) {
+      const encontrados = new Set(itensPedido.map((item) => String(item.produtoId)));
+      const ausentes = (pedido.itens || [])
+        .filter((item) => !encontrados.has(String(item.produtoId)) && itens.some((entrada) => String(entrada.produtoId) === String(item.produtoId)))
+        .map((item) => item.nomeProduto);
+      return res.status(400).json({
+        message: `Há produtos inativos ou sem preço na tabela do cliente${ausentes.length ? `: ${ausentes.slice(0, 3).join(", ")}` : ""}. Remova-os ou ajuste a tabela antes de salvar.`,
+      });
+    }
+
     // Natal Premiado 2026: redução que atinge benefícios já concedidos exige a decisão
     // administrativa de manter ou adequar, sempre gravada junto com a edição.
     const valorAnterior = Number(pedido.valorTotal || 0);
@@ -616,7 +637,7 @@ export const atualizarPedidoAdmin = async (req, res) => {
       for (let tentativa = 1; tentativa <= MAX_TENTATIVAS_REVISAO; tentativa += 1) {
         if (tentativa > 1) {
           pedidoAlvo = await Pedido.findById(req.params.id)
-            .select("+historicoStatus +ocorrencias +historicoAlteracoes +historicoConferencias");
+            .select("+historicoStatus +ocorrencias +historicoAlteracoes +historicoConferencias +historicoCienciasLogistica");
           if (!pedidoAlvo || Number(pedidoAlvo.__v || 0) !== Number(versaoPedido)) {
             return res.status(409).json({
               message: "Este pedido foi atualizado por outra pessoa durante a revisão. Nada foi salvo; reabra a edição e tente novamente.",

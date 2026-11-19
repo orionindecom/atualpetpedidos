@@ -24,6 +24,14 @@ import {
 import { sendServerError } from "../utils/validation.js";
 import { sincronizarPedidoNatalSeguro } from "../services/natalLoteService.js";
 import { sanitizeLogisticsOrder } from "../utils/pedidoLogisticaView.js";
+import {
+  alertaLogisticaPendente,
+  autorAlertaLogistica,
+  buildCienciaAlteracaoUpdate,
+  mensagemDevolucoesPendentes,
+  filtroPedidosAlterados,
+  STATUS_ALERTA_ATIVO,
+} from "../utils/pedidoAlteracaoLogistica.js";
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -71,6 +79,7 @@ export const parseLogisticsOrderQuery = (query = {}) => {
       dataInicio,
       dataFim,
       aguardandoAcao: query.aguardandoAcao === "true" || query.aguardandoAcao === "1",
+      alterados: query.alterados === "true" || query.alterados === "1",
     },
   };
 };
@@ -103,6 +112,13 @@ export const buildLogisticsOrderFilter = (
     };
   } else if (!includePendingApproval) {
     filter.status = { $ne: "aguardando_aprovacao" };
+  }
+
+  if (query.alterados) {
+    // Combina com os demais filtros sem ampliar o escopo de status.
+    const alterados = filtroPedidosAlterados();
+    filter["alertaLogistica.pendente"] = alterados["alertaLogistica.pendente"];
+    filter.$and = [...(filter.$and || []), { status: alterados.status }];
   }
 
   if (query.dataInicio || query.dataFim) {
@@ -315,6 +331,10 @@ export const applyLogisticsOrderUpdate = ({
     }
 
     if (conferencia.acao === "concluir") {
+      const devolucoesPendentes = mensagemDevolucoesPendentes(pedido, "concluir a conferência");
+      if (devolucoesPendentes) {
+        return { valid: false, message: devolucoesPendentes };
+      }
       if (conferenciaStatus !== "em_andamento") {
         return {
           valid: false,
@@ -593,7 +613,7 @@ export const obterDashboardLogistica = async (req, res) => {
     const aguardandoFilter = {
       status: { $nin: [...STATUS_CONCLUIDOS, "aguardando_aprovacao"] },
     };
-    const [statusCounts, pedidosMaisAntigos] = await Promise.all([
+    const [statusCounts, pedidosMaisAntigos, pedidosAlterados] = await Promise.all([
       Pedido.aggregate([
         { $match: { status: { $ne: "aguardando_aprovacao" } } },
         { $group: { _id: "$status", total: { $sum: 1 } } },
@@ -604,6 +624,8 @@ export const obterDashboardLogistica = async (req, res) => {
         .select("numeroPedido nomeFantasiaCliente razaoSocialCliente status createdAt updatedAt")
         .lean()
         .maxTimeMS(5000),
+      // Pedidos únicos: várias alterações no mesmo pedido contam uma vez.
+      Pedido.countDocuments(filtroPedidosAlterados()).maxTimeMS(5000),
     ]);
 
     const porStatus = Object.fromEntries(
@@ -625,6 +647,7 @@ export const obterDashboardLogistica = async (req, res) => {
         enviados: porStatus.enviado || 0,
         retirados: porStatus.retirado || 0,
         totalAguardandoAcao,
+        pedidosAlterados,
       },
       pedidosMaisAntigos,
     });
@@ -647,7 +670,11 @@ export const listarPedidosLogistica = async (req, res) => {
     const [pedidos, totalItens] = await Promise.all([
       Pedido.aggregate([
         { $match: filter },
-        { $sort: { createdAt: -1, _id: -1 } },
+        {
+          $sort: parsed.data.alterados
+            ? { "alertaLogistica.ultimaAlteracaoEm": -1, _id: -1 }
+            : { createdAt: -1, _id: -1 },
+        },
         { $skip: (pagina - 1) * limite },
         { $limit: limite },
         {
@@ -667,6 +694,14 @@ export const listarPedidosLogistica = async (req, res) => {
             fechamentoLogisticoObrigatorio: 1,
             "fechamentoLogistico.preenchidoEm": 1,
             quantidadeItens: { $size: { $ifNull: ["$itens", []] } },
+            alteracaoLogisticaPendente: {
+              $and: [
+                { $eq: ["$alertaLogistica.pendente", true] },
+                { $in: ["$status", STATUS_ALERTA_ATIVO] },
+              ],
+            },
+            "alertaLogistica.ultimaAlteracaoEm": 1,
+            "alertaLogistica.alteracoesPendentes": 1,
           },
         },
       ]).option({ maxTimeMS: 5000 }),
@@ -687,6 +722,7 @@ export const listarPedidosLogistica = async (req, res) => {
         busca: parsed.data.busca,
         status: parsed.data.status,
         aguardandoAcao: parsed.data.aguardandoAcao,
+        alterados: parsed.data.alterados,
         dataInicio: req.query.dataInicio || "",
         dataFim: req.query.dataFim || "",
       },
@@ -699,7 +735,7 @@ export const listarPedidosLogistica = async (req, res) => {
 export const buscarPedidoLogistica = async (req, res) => {
   try {
     const pedido = await Pedido.findById(req.params.id)
-      .select("+historicoStatus +observacaoLogistica +ocorrencias +historicoAlteracoes +historicoConferencias")
+      .select("+historicoStatus +observacaoLogistica +ocorrencias +historicoAlteracoes +historicoConferencias +historicoCienciasLogistica")
       .lean()
       .maxTimeMS(5000);
 
@@ -776,7 +812,7 @@ export const atualizarPedidoLogistica = async (req, res) => {
     }
 
     const pedido = await Pedido.findById(req.params.id)
-      .select("+historicoStatus +observacaoLogistica +ocorrencias +historicoAlteracoes +historicoConferencias");
+      .select("+historicoStatus +observacaoLogistica +ocorrencias +historicoAlteracoes +historicoConferencias +historicoCienciasLogistica");
     if (!pedido) return res.status(404).json({ message: "Pedido não encontrado" });
 
     if (parsed.versaoPedido === undefined) {
@@ -835,6 +871,138 @@ export const atualizarPedidoLogistica = async (req, res) => {
         message: "Este pedido foi atualizado por outra pessoa. Recarregue os dados antes de continuar",
       });
     }
+    return sendServerError(res);
+  }
+};
+
+const DETALHE_LOGISTICO = "+historicoStatus +observacaoLogistica +ocorrencias +historicoAlteracoes +historicoConferencias +historicoCienciasLogistica";
+
+const respostaDetalheLogistico = (req, pedido) => ({
+  pedido: req.usuario.tipo === "logistica"
+    ? sanitizeLogisticsOrder(pedido)
+    : enrichInternalOrderDetail(pedido),
+  transicoesPermitidas: transicoesPermitidasParaPedido(pedido, {
+    admin: req.usuario.tipo === "admin",
+  }),
+});
+
+// Ciência da Logística sobre alterações do pedido. Registra quem conferiu e
+// encerra a pendência apenas para a revisão que foi vista. Não altera a
+// separação nem substitui a conferência obrigatória dos itens.
+export const confirmarCienciaAlteracao = async (req, res) => {
+  try {
+    if (!hasPermission(req.usuario, "logistica")) {
+      return res.status(403).json({ message: "Sem permissão para conferir alterações" });
+    }
+    const revisao = Number(req.body?.revisao);
+    if (!Number.isInteger(revisao) || revisao < 1) {
+      return res.status(400).json({ message: "Informe a revisão da alteração conferida" });
+    }
+
+    const atual = await Pedido.findById(req.params.id)
+      .select("status alertaLogistica")
+      .lean()
+      .maxTimeMS(5000);
+    if (!atual) return res.status(404).json({ message: "Pedido não encontrado" });
+    if (req.usuario.tipo === "logistica" && pedidoAguardandoAprovacao(atual)) {
+      return res.status(403).json({ message: "Este pedido ainda aguarda aprovação administrativa" });
+    }
+
+    const { filter, update } = buildCienciaAlteracaoUpdate({
+      pedidoId: atual._id,
+      revisao,
+      alteracoesConferidas: atual.alertaLogistica?.alteracoesPendentes,
+      statusPedido: atual.status,
+      usuario: req.usuario,
+      operador: req.operadorLogistica,
+    });
+    const pedido = alertaLogisticaPendente(atual)
+      ? await Pedido.findOneAndUpdate(filter, update, { returnDocument: "after", runValidators: true })
+        .select(DETALHE_LOGISTICO)
+      : null;
+
+    if (pedido) {
+      return res.status(200).json({
+        message: "Alteração marcada como conferida pela Logística",
+        ...respostaDetalheLogistico(req, pedido),
+      });
+    }
+
+    const recarregado = await Pedido.findById(req.params.id).select(DETALHE_LOGISTICO).lean().maxTimeMS(5000);
+    const alerta = recarregado?.alertaLogistica;
+    if (alerta && !alertaLogisticaPendente(recarregado) && Number(alerta.revisaoConferida || 0) >= revisao) {
+      // Repetição ou outro operador já conferiu: resposta idempotente.
+      return res.status(200).json({
+        message: "Esta alteração já havia sido conferida pela Logística",
+        ...respostaDetalheLogistico(req, recarregado),
+      });
+    }
+    if (alerta && Number(alerta.revisao || 0) !== revisao && alertaLogisticaPendente(recarregado)) {
+      return res.status(409).json({
+        message: "O pedido recebeu uma nova alteração. Revise os dados atualizados antes de confirmar.",
+        ...respostaDetalheLogistico(req, recarregado),
+      });
+    }
+    return res.status(409).json({ message: "Não há alteração pendente de conferência neste pedido" });
+  } catch (error) {
+    return sendServerError(res);
+  }
+};
+
+// Confirmação explícita da devolução ao estoque de unidades de um item removido.
+// Exige operador identificado (Logística) ou Admin; grava quem e quando.
+export const confirmarDevolucaoEstoque = async (req, res) => {
+  try {
+    if (!hasPermission(req.usuario, "logistica")) {
+      return res.status(403).json({ message: "Sem permissão para confirmar devoluções" });
+    }
+    const { devolucaoId } = req.params;
+    if (!/^[a-f\d]{24}$/i.test(String(devolucaoId || ""))) {
+      return res.status(400).json({ message: "Devolução inválida" });
+    }
+    const atual = await Pedido.findById(req.params.id).select("status devolucoesEstoque").lean().maxTimeMS(5000);
+    if (!atual) return res.status(404).json({ message: "Pedido não encontrado" });
+    if (req.usuario.tipo === "logistica" && pedidoAguardandoAprovacao(atual)) {
+      return res.status(403).json({ message: "Este pedido ainda aguarda aprovação administrativa" });
+    }
+    const devolucao = (atual.devolucoesEstoque || []).find((item) => String(item._id) === String(devolucaoId));
+    if (!devolucao) return res.status(404).json({ message: "Devolução não encontrada neste pedido" });
+
+    const now = new Date();
+    const autor = autorAlertaLogistica(req.usuario, req.operadorLogistica);
+    const pedido = devolucao.status === "pendente"
+      ? await Pedido.findOneAndUpdate(
+        { _id: atual._id, devolucoesEstoque: { $elemMatch: { _id: devolucao._id, status: "pendente" } } },
+        {
+          $set: {
+            "devolucoesEstoque.$.status": "concluida",
+            "devolucoesEstoque.$.concluidaEm": now,
+            "devolucoesEstoque.$.concluidaPor": autor,
+          },
+          $push: {
+            ocorrencias: buildOccurrenceEntry({
+              conteudo: `Devolução ao estoque confirmada: ${devolucao.quantidade} un. de ${devolucao.nomeProduto}.`,
+              tipo: "informacao_operacional",
+              usuario: req.usuario,
+              operador: req.operadorLogistica,
+              produtoId: devolucao.produtoId,
+              nomeProduto: devolucao.nomeProduto,
+              now,
+            }),
+          },
+          $inc: { __v: 1 },
+        },
+        { returnDocument: "after", runValidators: true }
+      ).select(DETALHE_LOGISTICO)
+      : null;
+
+    if (pedido) {
+      return res.status(200).json({ message: "Devolução ao estoque confirmada", ...respostaDetalheLogistico(req, pedido) });
+    }
+    // Já confirmada (repetição ou outro operador): resposta idempotente, sem novo registro.
+    const recarregado = await Pedido.findById(atual._id).select(DETALHE_LOGISTICO).lean().maxTimeMS(5000);
+    return res.status(200).json({ message: "Esta devolução já havia sido confirmada", ...respostaDetalheLogistico(req, recarregado) });
+  } catch (error) {
     return sendServerError(res);
   }
 };

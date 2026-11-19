@@ -11,6 +11,7 @@ import OrderDetailModal from "../../components/OrderDetails/OrderDetailModal";
 import { abrirOuBaixarPdfSeparacao } from "../../utils/pdfPedido";
 import {
   formatOrderDate,
+  formatOrderDateTime,
   formatOrderStatus,
   ORDER_STATUS,
 } from "../../utils/orderLogistics";
@@ -21,6 +22,7 @@ import {
   buildOrderOperationsPayload,
   updateOrderSeparationForm,
 } from "../../utils/orderOperations";
+import { createLatestRequestGuard, REFRESH_INTERVALS, subscribeOrderUpdates } from "../../utils/productionDemandUpdates";
 import styles from "./LogisticaPedidos.module.css";
 
 const emptyPagination = {
@@ -31,14 +33,17 @@ const emptyPagination = {
 };
 
 function LogisticaPedidos() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const aguardandoAcaoParam = searchParams.get("aguardandoAcao") === "true";
+  const alteradosParam = searchParams.get("alterados") === "true";
   const initialFilters = useMemo(() => ({
     busca: "",
     status: "",
     dataInicio: "",
     dataFim: "",
-    aguardandoAcao: searchParams.get("aguardandoAcao") === "true",
-  }), [searchParams]);
+    aguardandoAcao: aguardandoAcaoParam,
+    alterados: alteradosParam,
+  }), [aguardandoAcaoParam, alteradosParam]);
   const [draftFilters, setDraftFilters] = useState(initialFilters);
   const [filters, setFilters] = useState(initialFilters);
   const [pagina, setPagina] = useState(1);
@@ -60,6 +65,18 @@ function LogisticaPedidos() {
   const [identification, setIdentification] = useState(null);
   const [identificationBusy, setIdentificationBusy] = useState(false);
   const [identificationFeedback, setIdentificationFeedback] = useState("");
+  const [acknowledgingChange, setAcknowledgingChange] = useState(false);
+  const [confirmingStockReturn, setConfirmingStockReturn] = useState("");
+  const [linkedOrderHandled, setLinkedOrderHandled] = useState("");
+  const [appliedLinkFilters, setAppliedLinkFilters] = useState(initialFilters);
+
+  // Links do dashboard trocam os filtros na mesma tela, sem recarregar a página.
+  if (appliedLinkFilters !== initialFilters) {
+    setAppliedLinkFilters(initialFilters);
+    setDraftFilters(initialFilters);
+    setFilters(initialFilters);
+    setPagina(1);
+  }
 
   const requestOperators = useCallback(async () => {
     const response = await api.get("/logistica/operadores");
@@ -75,6 +92,7 @@ function LogisticaPedidos() {
         limite: 20,
         ...filters,
         aguardandoAcao: filters.aguardandoAcao || undefined,
+        alterados: filters.alterados || undefined,
       },
     })
   ), [filters, pagina]);
@@ -99,6 +117,13 @@ function LogisticaPedidos() {
     requestOrders({ signal: controller.signal })
       .then((response) => {
         if (!active) return;
+        // Backend sem suporte ao filtro devolveria todos os pedidos como se fossem alterados.
+        if (filters.alterados && response.data.filtros?.alterados !== true) {
+          setPedidos([]);
+          setPaginacao(emptyPagination);
+          setError("O filtro de pedidos alterados ainda não está disponível no servidor. Atualize a página em instantes.");
+          return;
+        }
         setPedidos(response.data.pedidos || []);
         setPaginacao(response.data.paginacao || emptyPagination);
         setError("");
@@ -115,7 +140,29 @@ function LogisticaPedidos() {
       active = false;
       controller.abort();
     };
-  }, [requestOrders]);
+  }, [filters.alterados, requestOrders]);
+
+  // Pedidos alterados ou avançados por outras pessoas aparecem sem recarregar a página.
+  useEffect(() => {
+    let active = true;
+    const guard = createLatestRequestGuard();
+    const refresh = () => {
+      const current = guard.next();
+      return requestOrders()
+        .then((response) => {
+          if (!active || !current()) return;
+          if (filters.alterados && response.data.filtros?.alterados !== true) return;
+          setPedidos(response.data.pedidos || []);
+          setPaginacao(response.data.paginacao || emptyPagination);
+        })
+        .catch(() => { /* A próxima revalidação tenta novamente. */ });
+    };
+    const unsubscribe = subscribeOrderUpdates(refresh, { intervalMs: REFRESH_INTERVALS.logisticaPedidos });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [filters.alterados, requestOrders]);
 
   const applyFilters = (event) => {
     event.preventDefault();
@@ -131,7 +178,14 @@ function LogisticaPedidos() {
       dataInicio: "",
       dataFim: "",
       aguardandoAcao: false,
+      alterados: false,
     };
+    if (searchParams.has("alterados") || searchParams.has("aguardandoAcao")) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("alterados");
+      nextParams.delete("aguardandoAcao");
+      setSearchParams(nextParams, { replace: true });
+    }
     setDraftFilters(empty);
     setLoading(true);
     setFilters(empty);
@@ -147,6 +201,15 @@ function LogisticaPedidos() {
       reauthentication: false,
     });
   };
+
+  // Abertura direta (ex.: pedido afetado na Necessidade de Produção) passa pela identificação do operador.
+  const linkedOrderId = searchParams.get("pedido") || "";
+  const linkedOrderNumber = searchParams.get("numero") || "selecionado";
+  if (linkedOrderId && linkedOrderHandled !== linkedOrderId && !identification && !detail) {
+    setLinkedOrderHandled(linkedOrderId);
+    setIdentificationFeedback("");
+    setIdentification({ pedidoId: linkedOrderId, orderNumber: linkedOrderNumber, reauthentication: false });
+  }
 
   const identifyOperator = async ({ operatorId, pin }) => {
     if (!identification) return false;
@@ -211,6 +274,12 @@ function LogisticaPedidos() {
   };
 
   const closeOrder = () => {
+    if (searchParams.has("pedido")) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("pedido");
+      nextParams.delete("numero");
+      setSearchParams(nextParams, { replace: true });
+    }
     setDetail(null);
     setForm(null);
     setTransitions([]);
@@ -351,6 +420,68 @@ function LogisticaPedidos() {
     }
   };
 
+  const acknowledgeChange = async () => {
+    if (!detail?.alertaLogistica || acknowledgingChange) return;
+    setAcknowledgingChange(true);
+    setDetailFeedback(null);
+    try {
+      const response = await api.post(
+        `/logistica/pedidos/${detail._id}/alteracoes/ciencia`,
+        { revisao: detail.alertaLogistica.revisao },
+        { headers: { "X-Operador-Contexto": operatorContext?.token } }
+      );
+      setDetail(response.data.pedido);
+      setTransitions(response.data.transicoesPermitidas || []);
+      setForm(buildOrderOperationsForm(response.data.pedido));
+      setDetailFeedback({ type: "success", message: response.data.message });
+      const listResponse = await requestOrders();
+      setPedidos(listResponse.data.pedidos || []);
+      setPaginacao(listResponse.data.paginacao || emptyPagination);
+    } catch (requestError) {
+      if (requireNewIdentification(
+        requestError,
+        "Identifique-se novamente para conferir a alteração"
+      )) return;
+      // Nova alteração chegou: mostra os dados atuais antes de nova confirmação.
+      const atualizado = requestError.response?.data?.pedido;
+      if (atualizado) {
+        setDetail(atualizado);
+        setForm(buildOrderOperationsForm(atualizado));
+      }
+      setDetailFeedback({
+        type: "error",
+        message: requestError.response?.data?.message || "Não foi possível registrar a conferência da alteração",
+      });
+    } finally {
+      setAcknowledgingChange(false);
+    }
+  };
+
+  const confirmStockReturn = async (devolucao) => {
+    if (!detail || confirmingStockReturn) return;
+    setConfirmingStockReturn(String(devolucao._id));
+    setDetailFeedback(null);
+    try {
+      const response = await api.post(
+        `/logistica/pedidos/${detail._id}/devolucoes/${devolucao._id}/confirmar`,
+        {},
+        { headers: { "X-Operador-Contexto": operatorContext?.token } }
+      );
+      setDetail(response.data.pedido);
+      setTransitions(response.data.transicoesPermitidas || []);
+      setForm(buildOrderOperationsForm(response.data.pedido));
+      setDetailFeedback({ type: "success", message: response.data.message });
+    } catch (requestError) {
+      if (requireNewIdentification(requestError, "Identifique-se novamente para confirmar a devolução")) return;
+      setDetailFeedback({
+        type: "error",
+        message: requestError.response?.data?.message || "Não foi possível confirmar a devolução",
+      });
+    } finally {
+      setConfirmingStockReturn("");
+    }
+  };
+
   const downloadSeparationPdf = async () => {
     setDownloadingPdf(true);
     try {
@@ -375,6 +506,7 @@ function LogisticaPedidos() {
     filters.dataInicio,
     filters.dataFim,
     filters.aguardandoAcao,
+    filters.alterados,
   ].filter(Boolean).length;
 
   return (
@@ -444,24 +576,60 @@ function LogisticaPedidos() {
             />
             Aguardando ação
           </label>
+          <label className={styles.quickFilter} data-variant="changed">
+            <input
+              type="checkbox"
+              checked={draftFilters.alterados}
+              onChange={(event) => setDraftFilters((current) => ({
+                ...current,
+                alterados: event.target.checked,
+              }))}
+            />
+            Somente pedidos alterados
+          </label>
         </FilterToolbar>
 
+        {filters.alterados && (
+          <div className={styles.changedFilterNotice} role="status">
+            <div>
+              <strong>Filtro ativo: somente pedidos alterados</strong>
+              <span>Abra cada pedido, confira itens e quantidades atuais e marque a alteração como conferida.</span>
+            </div>
+            <button type="button" onClick={clearFilters}>Ver todos os pedidos</button>
+          </div>
+        )}
+
         <div className={styles.resultHeader}>
-          <strong>{paginacao.totalItens} pedidos</strong>
+          <strong>
+            {paginacao.totalItens} {paginacao.totalItens === 1 ? "pedido" : "pedidos"}
+            {filters.alterados ? (paginacao.totalItens === 1 ? " alterado" : " alterados") : ""}
+          </strong>
           {loading && <span>Atualizando...</span>}
         </div>
 
         {error && <div className={styles.stateBox} role="alert">{error}</div>}
         {!loading && !error && pedidos.length === 0 && (
-          <div className={styles.stateBox}>Nenhum pedido encontrado para os filtros aplicados.</div>
+          <div className={styles.stateBox}>
+            {filters.alterados
+              ? "Nenhum pedido com alteração pendente de conferência."
+              : "Nenhum pedido encontrado para os filtros aplicados."}
+          </div>
         )}
 
         <section className={styles.orderList} aria-label="Lista de pedidos">
           {pedidos.map((pedido) => (
-            <article key={pedido._id} className={styles.orderCard}>
+            <article key={pedido._id} className={styles.orderCard} data-changed={pedido.alteracaoLogisticaPendente || undefined}>
               <div className={styles.orderIdentity}>
                 <strong>{pedido.numeroPedido}</strong>
                 <span>{pedido.nomeFantasiaCliente || pedido.razaoSocialCliente || "Cliente"}</span>
+                {pedido.alteracaoLogisticaPendente && (
+                  <span
+                    className={styles.changedBadge}
+                    title={pedido.alertaLogistica?.ultimaAlteracaoEm ? `Última alteração em ${formatOrderDateTime(pedido.alertaLogistica.ultimaAlteracaoEm)}` : undefined}
+                  >
+                    Alteração não conferida
+                  </span>
+                )}
               </div>
               <div className={styles.orderMeta}>
                 <span>{formatOrderDate(pedido.dataPedido || pedido.createdAt)}</span>
@@ -527,6 +695,10 @@ function LogisticaPedidos() {
           onCompleteConference={completeConference}
           onSaveLogisticsClosing={saveLogisticsClosing}
           onDownloadSeparationPdf={downloadSeparationPdf}
+          onAcknowledgeChange={acknowledgeChange}
+          acknowledgingChange={acknowledgingChange}
+          onConfirmStockReturn={confirmStockReturn}
+          confirmingStockReturn={confirmingStockReturn}
         />
       )}
 

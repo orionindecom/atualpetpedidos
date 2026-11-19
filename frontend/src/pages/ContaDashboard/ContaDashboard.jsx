@@ -6,6 +6,7 @@ import ui from "../../components/AdminUi/AdminUi.module.css";
 import Navbar from "../../components/Navbar/Navbar";
 import PageHeader from "../../components/PageHeader/PageHeader";
 import { getApiErrorMessage } from "../../utils/apiErrors";
+import { createLatestRequestGuard, REFRESH_INTERVALS, subscribeOrderUpdates } from "../../utils/productionDemandUpdates";
 import { getAuthSession } from "../../utils/authSession";
 import { formatCurrency, formatOrderDate, formatOrderStatus } from "../../utils/orderLogistics";
 import { canOpenRoute, hasGlobalScope, hasPermission } from "../../utils/permissions";
@@ -174,6 +175,25 @@ function SalesDashboard({ usuario }) {
       .catch((error) => { if (active) setErro(getApiErrorMessage(error, "Não foi possível carregar os dados. Atualize a página para tentar novamente.")); });
     return () => { active = false; };
   }, [podeVerClientes]);
+
+  // Status confirmados pelo distribuidor (ex.: Entregue) chegam sem recarregar a página.
+  useEffect(() => {
+    let active = true;
+    const guard = createLatestRequestGuard();
+    const refresh = () => {
+      const current = guard.next();
+      return api.get("/pedidos")
+        .then((response) => {
+          if (active && current() && Array.isArray(response.data)) setPedidos(response.data);
+        })
+        .catch(() => { /* Mantém os dados atuais; a próxima revalidação tenta novamente. */ });
+    };
+    const unsubscribe = subscribeOrderUpdates(refresh, { intervalMs: REFRESH_INTERVALS.painelVendas });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
 
   const resumo = summarizeOrders(pedidos || []);
   const semCarteira = !global && clientes?.length === 0;
