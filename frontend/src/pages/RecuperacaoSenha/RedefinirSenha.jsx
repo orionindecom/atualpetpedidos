@@ -6,8 +6,9 @@ import form from "../Login/Login.module.css";
 import shell from "../../components/AuthShell/AuthShell.module.css";
 import { apiMessage, readTokenFromLocation } from "../../utils/linkToken";
 import { clearAuthSession } from "../../utils/authSession";
+import { PASSWORD_MIN } from "../../utils/passwordPolicy";
 
-const TAMANHO_MINIMO = 10;
+const TAMANHO_MINIMO = PASSWORD_MIN;
 
 function RedefinirSenha() {
   const [token] = useState(() => readTokenFromLocation());
@@ -70,12 +71,12 @@ function RedefinirSenha() {
         <form className={form.form} onSubmit={enviar}>
           <label>
             Nova senha
-            <input type={mostrar ? "text" : "password"} autoComplete="new-password" required minLength={TAMANHO_MINIMO} maxLength={128} value={senha} onChange={(event) => setSenha(event.target.value)} aria-describedby="senha-dica" />
+            <input type={mostrar ? "text" : "password"} autoComplete="new-password" required minLength={TAMANHO_MINIMO} value={senha} onChange={(event) => setSenha(event.target.value)} aria-describedby="senha-dica" />
           </label>
           <p id="senha-dica" className={shell.hint}>Mínimo de {TAMANHO_MINIMO} caracteres. Senhas comuns ou com seu nome e e-mail são recusadas.</p>
           <label>
             Confirmar nova senha
-            <input type={mostrar ? "text" : "password"} autoComplete="new-password" required maxLength={128} value={confirmacao} onChange={(event) => setConfirmacao(event.target.value)} />
+            <input type={mostrar ? "text" : "password"} autoComplete="new-password" required value={confirmacao} onChange={(event) => setConfirmacao(event.target.value)} />
           </label>
           <button type="button" className={shell.textButton} onClick={() => setMostrar((valor) => !valor)} aria-pressed={mostrar}>
             {mostrar ? "Ocultar senhas" : "Mostrar senhas"}

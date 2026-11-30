@@ -1,28 +1,26 @@
 import crypto from "node:crypto";
 import { configSenha } from "../config/seguranca.js";
+import { SENHA_MAXIMO, SENHA_MAXIMO_BYTES, tamanhoSenha } from "../utils/validation.js";
 
-// Política de senhas alinhada ao NIST SP 800-63B e ao OWASP ASVS:
-// tamanho mínimo, sem regras arbitrárias de composição, sem troca periódica,
-// bloqueio de senhas comuns/contextuais e, opcionalmente, verificação de
-// vazamento por k-anonimato (só os 5 primeiros caracteres do SHA-1 saem do servidor).
+// Política única de senhas (cadastro, criação pelo administrador, alteração e
+// recuperação), alinhada ao NIST SP 800-63B-4 e ao OWASP ASVS 5:
+// - mínimo de 15 caracteres (a senha pode ser o único fator, pois o 2FA é opcional);
+// - frases-senha com espaços e qualquer caractere Unicode; nenhuma regra de composição;
+// - máximo de 128 caracteres (acima dos 64 recomendados) e teto de bytes contra abuso;
+// - nada é truncado: o hash usa pré-hash quando passa de 72 bytes (utils/senhaHash.js);
+// - bloqueio de senhas comuns, previsíveis ou com dados da conta;
+// - verificação de vazamento por k-anonimato (Pwned Passwords), ligada em produção.
+// Senhas já existentes continuam válidas: a regra vale só para novas senhas.
 
 const SENHAS_COMUNS = new Set([
-  "123456", "1234567", "12345678", "123456789", "1234567890", "12345678910", "0123456789",
-  "1q2w3e4r", "1q2w3e4r5t", "qwerty", "qwerty123", "qwertyuiop", "asdfghjkl", "zxcvbnm",
-  "password", "password1", "password123", "senha", "senha123", "senha1234", "senha12345",
-  "minhasenha", "mudar123", "mudar@123", "trocar123", "admin", "admin123", "admin@123",
-  "administrador", "abc123", "abc12345", "abcd1234", "iloveyou", "princesa", "brasil",
-  "brasil123", "flamengo", "corinthians", "palmeiras", "saopaulo", "vasco", "gremio",
-  "internacional", "cruzeiro", "atletico", "santos", "botafogo", "fluminense",
-  "000000", "00000000", "111111", "11111111", "121212", "123123", "123123123", "654321",
-  "666666", "696969", "777777", "888888", "987654321", "999999", "aaaaaa", "dragon",
-  "monkey", "letmein", "welcome", "welcome1", "football", "baseball", "master", "sunshine",
-  "superman", "batman", "starwars", "trustno1", "jesus", "deus", "deusefiel", "amor",
-  "teamo", "familia", "felicidade", "estrela", "pokemon", "naruto", "q1w2e3r4", "a1b2c3d4",
-  "passw0rd", "p@ssw0rd", "p@ssword", "senha@123", "senha@2024", "senha@2025", "senha@2026",
-  "atualpet", "atualpet123", "atualpet@123", "atualpet2026", "central", "centralatualpet",
-  "petshop", "petshop123", "cachorro", "gato", "pet123", "distribuidor", "comercial",
-  "vendedor", "logistica", "marketing", "groomer", "natal2026", "natalpremiado",
+  "123456789012345", "1234567890123456", "12345678901234567890", "012345678901234",
+  "qwertyuiopasdfg", "qwertyuiopasdfgh", "qwertyuiopasdfghjkl", "1q2w3e4r5t6y7u8i",
+  "senhasenhasenha", "senha1234567890", "minhasenhasegura", "minhasenhaforte",
+  "minhanovasenha123", "passwordpassword", "password1234567", "iloveyouiloveyou",
+  "administrador123", "administrator123", "atualpet12345678", "centralatualpet",
+  "centralatualpet2026", "atualpetcentral", "natalpremiado2026", "distribuidor2026",
+  "petshop123456789", "trocarsenha12345", "mudarsenha123456", "senhatemporaria",
+  "brasilbrasilbrasil", "deusefielsempre", "jesuscristoseusalvador",
 ]);
 
 const normalizarComparacao = (valor) => String(valor || "")
@@ -30,42 +28,44 @@ const normalizarComparacao = (valor) => String(valor || "")
   .toLowerCase()
   .replace(/\s+/g, "");
 
-const somenteRepeticao = (senha) => /^(.)\1+$/.test(senha);
+// "aaaaaaaa...", "abcabcabc...", "senhasenhasenha" e sequências do teclado/alfabeto.
+const repeticaoDeBloco = (senha) => /^(.{1,5})\1+$/.test(senha);
 const sequenciaSimples = (senha) => {
-  const sequencias = ["0123456789012345678901234567890", "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz", "qwertyuiopasdfghjklzxcvbnmqwertyuiop"];
-  return sequencias.some((seq) => seq.includes(senha) || seq.split("").reverse().join("").includes(senha));
+  const sequencias = ["01234567890123456789", "abcdefghijklmnopqrstuvwxyz", "qwertyuiopasdfghjklzxcvbnm"];
+  const ciclos = sequencias.flatMap((seq) => [seq.repeat(4), seq.split("").reverse().join("").repeat(4)]);
+  return ciclos.some((ciclo) => ciclo.includes(senha));
 };
 
+export const mensagemTamanho = () => `Use pelo menos ${configSenha().tamanhoMinimo} caracteres. Uma frase com várias palavras é fácil de lembrar e difícil de adivinhar.`;
+
 /**
- * Valida a senha localmente. `contexto` traz palavras que não podem compor a
- * senha (e-mail, nome). Retorna { valida, mensagem }.
+ * Validação local e síncrona (sem rede). `contexto` traz e-mail e nome da conta.
+ * Retorna { valida, mensagem }.
  */
 export const validarSenhaLocal = (senha, contexto = {}) => {
   const config = configSenha();
-  if (typeof senha !== "string") return { valida: false, mensagem: "Informe uma senha." };
-  // Comprimento em caracteres Unicode (NIST: espaços e Unicode são permitidos).
-  const tamanho = [...senha].length;
-  if (tamanho < config.tamanhoMinimo) {
-    return { valida: false, mensagem: `Use pelo menos ${config.tamanhoMinimo} caracteres. Frases longas são fáceis de lembrar e difíceis de adivinhar.` };
-  }
-  if (tamanho > config.tamanhoMaximo) {
-    return { valida: false, mensagem: `Use no máximo ${config.tamanhoMaximo} caracteres.` };
-  }
+  if (typeof senha !== "string" || !senha) return { valida: false, mensagem: "Informe uma senha." };
+  if (Buffer.byteLength(senha, "utf8") > SENHA_MAXIMO_BYTES) return { valida: false, mensagem: "A senha é grande demais." };
+  const tamanho = tamanhoSenha(senha);
+  if (tamanho < config.tamanhoMinimo) return { valida: false, mensagem: mensagemTamanho() };
+  if (tamanho > SENHA_MAXIMO) return { valida: false, mensagem: `Use no máximo ${SENHA_MAXIMO} caracteres.` };
   const normalizada = normalizarComparacao(senha);
-  if (SENHAS_COMUNS.has(normalizada) || somenteRepeticao(normalizada) || sequenciaSimples(normalizada)) {
+  if (SENHAS_COMUNS.has(normalizada) || repeticaoDeBloco(normalizada) || sequenciaSimples(normalizada)) {
     return { valida: false, mensagem: "Essa senha é muito comum ou previsível. Escolha outra." };
   }
+  // Repetir o e-mail ou o nome deixa a senha previsível para quem conhece a conta.
   const email = normalizarComparacao(contexto.email);
-  const usuarioEmail = email.split("@")[0];
-  const termos = [email, usuarioEmail, ...String(contexto.nome || "").split(/\s+/).map(normalizarComparacao)]
+  const termos = [email, email.split("@")[0], ...String(contexto.nome || "").split(/\s+/).map(normalizarComparacao)]
     .filter((termo) => termo && termo.length >= 4);
-  if (termos.some((termo) => normalizada.includes(termo))) {
-    return { valida: false, mensagem: "A senha não pode conter seu e-mail ou nome." };
+  const semTermos = termos.reduce((resto, termo) => resto.split(termo).join(""), normalizada);
+  if (semTermos.length < 8) {
+    return { valida: false, mensagem: "A senha não pode ser formada principalmente pelo seu e-mail ou nome." };
   }
   return { valida: true };
 };
 
-// Consulta a API "Pwned Passwords" (k-anonimato). Falha de rede não bloqueia o usuário.
+// Consulta "Pwned Passwords" por k-anonimato: só os 5 primeiros caracteres do
+// SHA-1 saem do servidor. Falha de rede não bloqueia o usuário.
 export const senhaVazada = async (senha, { timeoutMs = 2500, fetchImpl = globalThis.fetch } = {}) => {
   const hash = crypto.createHash("sha1").update(senha, "utf8").digest("hex").toUpperCase();
   const prefixo = hash.slice(0, 5);
@@ -90,10 +90,10 @@ export const senhaVazada = async (senha, { timeoutMs = 2500, fetchImpl = globalT
   }
 };
 
-export const validarNovaSenha = async (senha, contexto = {}) => {
+export const validarNovaSenha = async (senha, contexto = {}, opcoes = {}) => {
   const local = validarSenhaLocal(senha, contexto);
   if (!local.valida) return local;
-  if (configSenha().verificarVazamento && await senhaVazada(senha)) {
+  if (configSenha().verificarVazamento && await senhaVazada(senha, opcoes)) {
     return { valida: false, mensagem: "Essa senha apareceu em vazamentos de dados conhecidos. Escolha outra." };
   }
   return { valida: true };

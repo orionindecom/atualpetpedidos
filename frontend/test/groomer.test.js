@@ -37,8 +37,8 @@ test("formulário Groomer aplica obrigatórios, máscara compartilhada e documen
     ...groomer,
     email: "marina@example.com",
     cnpj: "",
-    senha: "senha-segura",
-    confirmarSenha: "senha-segura",
+    senha: "frase longa e segura de teste",
+    confirmarSenha: "frase longa e segura de teste",
   };
   assert.deepEqual(validateGroomerRegistrationForm(valid), {});
   assert.equal(formatRegistrationDocument("52998224725"), "529.982.247-25");

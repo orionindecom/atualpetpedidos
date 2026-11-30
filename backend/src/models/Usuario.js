@@ -171,6 +171,11 @@ const usuarioSchema = new mongoose.Schema(
             type: Date,
             default: null,
         },
+
+        // Anonimização pela política de retenção (sem pedido do titular).
+        anonimizadoEm: {
+            type: Date,
+        },
     },
     {
         timestamps: true,

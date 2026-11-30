@@ -19,6 +19,7 @@ import {
 import styles from "./Cadastro.module.css";
 import SignupConsents from "../../components/SignupConsents/SignupConsents";
 import { aceitesCompletos, montarAceites } from "../../utils/signupConsents";
+import { PASSWORD_MIN } from "../../utils/passwordPolicy";
 
 const INITIAL_FORM = Object.freeze({
   nomeResponsavel: "",
@@ -365,10 +366,9 @@ function Cadastro() {
                 <input
                   name="senha"
                   type="password"
-                  placeholder="Mínimo de 8 caracteres"
+                  placeholder={`Mínimo de ${PASSWORD_MIN} caracteres`}
                   value={form.senha}
                   onChange={alterar}
-                  maxLength={128}
                   autoComplete="new-password"
                   required
                   {...fieldAccessibility("senha")}
@@ -384,7 +384,6 @@ function Cadastro() {
                   placeholder="Digite a senha novamente"
                   value={form.confirmarSenha}
                   onChange={alterar}
-                  maxLength={128}
                   autoComplete="new-password"
                   required
                   {...fieldAccessibility("confirmarSenha")}

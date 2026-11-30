@@ -6,8 +6,8 @@ import { apiMessage } from "../../utils/linkToken";
 import styles from "./Conta.module.css";
 
 const CATEGORIAS = [
-  ["confirmacao_tratamento", "Confirmação de que meus dados são tratados"],
-  ["acesso", "Acesso completo aos meus dados"],
+  ["confirmacao_tratamento", "Declaração completa de confirmação de tratamento (até 15 dias)"],
+  ["acesso", "Declaração completa de acesso aos dados (até 15 dias)"],
   ["correcao", "Correção de dados"],
   ["anonimizacao_bloqueio_eliminacao", "Anonimização, bloqueio ou eliminação de dados desnecessários"],
   ["eliminacao", "Eliminação de dados tratados com consentimento"],
@@ -94,7 +94,7 @@ function Solicitacoes() {
               <div style={{ minWidth: 0 }}>
                 <strong>{item.protocolo} · {ROTULO_CATEGORIA[item.categoria] || item.categoria}</strong>{" "}
                 <span className={styles.badge} data-tone={tom}>{rotulo}</span>
-                <small>Aberta em {data(item.abertaEm)} · prazo {item.prazoTipo === "legal" ? "legal" : "interno"} até {data(item.prazoEm)}</small>
+                <small>Aberta em {data(item.abertaEm)} · {item.prazoTipo === "legal" ? "prazo legal (LGPD, art. 19, II)" : "previsão interna da Atual Pet (não é prazo legal)"} até {data(item.prazoEm)}</small>
                 {item.resposta && <small>Resposta: {item.resposta}</small>}
               </div>
               {["aberta", "em_analise", "aguardando_titular"].includes(item.status) && item.categoria !== "encerramento_conta" && (
@@ -149,6 +149,43 @@ function Documentos({ pendencias }) {
   );
 }
 
+// Confirmação simplificada e imediata (LGPD, art. 19, I).
+function ConfirmacaoSimplificada() {
+  const [estado, setEstado] = useState({ carregando: false, dados: null, erro: "" });
+  const consultar = () => {
+    setEstado({ carregando: true, dados: null, erro: "" });
+    api.get("/conta/privacidade/confirmacao")
+      .then(({ data: resposta }) => setEstado({ carregando: false, dados: resposta, erro: "" }))
+      .catch((error) => setEstado({ carregando: false, dados: null, erro: apiMessage(error, "Não foi possível consultar agora.") }));
+  };
+  return (
+    <section className={`${styles.panel} ${styles.full}`} aria-labelledby="titulo-confirmacao">
+      <header>
+        <div><h2 id="titulo-confirmacao">Confirmação imediata (formato simplificado)</h2><p>Veja agora quais categorias de dados pessoais a Atual Pet trata sobre você, para quê e com quem compartilha. Para a declaração completa, abra uma solicitação abaixo (até 15 dias).</p></div>
+        <button type="button" className={styles.secondaryButton} onClick={consultar} disabled={estado.carregando}>{estado.carregando ? "Consultando..." : "Consultar agora"}</button>
+      </header>
+      {estado.erro && <p className={styles.feedback} data-type="error" role="alert">{estado.erro}</p>}
+      {estado.dados && (
+        <>
+          <p style={{ margin: "0 0 10px", fontSize: 13, color: "var(--text-muted)" }}>Gerado em {data(estado.dados.geradoEm)} · {estado.dados.fundamento}</p>
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead><tr><th scope="col">Categoria</th><th scope="col">Detalhe</th><th scope="col">Finalidade</th></tr></thead>
+              <tbody>
+                {estado.dados.categorias.map((item) => (
+                  <tr key={item.categoria}><td>{item.categoria}</td><td>{item.campos ? item.campos.join(", ") : `${item.quantidade} registro(s)`}</td><td>{item.finalidade}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <h3 style={{ margin: "16px 0 8px", fontSize: 15 }}>Compartilhamento com fornecedores</h3>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>{estado.dados.compartilhamento.map((f) => <li key={f.nome}>{f.nome}: {f.finalidade}</li>)}</ul>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Exportacao() {
   const [baixando, setBaixando] = useState(false);
   const [feedback, setFeedback] = useState(null);
@@ -189,6 +226,7 @@ function AbaPrivacidade({ dados }) {
         <header><div><h2 id="titulo-preferencias">Preferências e consentimentos</h2><p>Itens opcionais podem ser revogados a qualquer momento.</p></div></header>
         <PrivacyPreferencesPanel />
       </section>
+      <ConfirmacaoSimplificada />
       <Exportacao />
       <section className={styles.panel} aria-labelledby="titulo-canal">
         <header><div><h2 id="titulo-canal">Canal de privacidade</h2><p>Dúvidas sobre o tratamento dos seus dados.</p></div></header>

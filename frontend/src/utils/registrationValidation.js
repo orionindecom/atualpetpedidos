@@ -1,3 +1,4 @@
+import { passwordLengthError } from "./passwordPolicy.js";
 const FIELD_NAMES = new Set([
   "nomeResponsavel",
   "email",
@@ -147,11 +148,8 @@ export const validateRegistrationForm = (form = {}) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     errors.email = "Informe um e-mail válido.";
   }
-  if (password.length < 8) {
-    errors.senha = "A senha deve ter pelo menos 8 caracteres.";
-  } else if (password.length > 128) {
-    errors.senha = "A senha deve ter no máximo 128 caracteres.";
-  }
+  const passwordError = passwordLengthError(password);
+  if (passwordError) errors.senha = passwordError;
   if (!confirmation) {
     errors.confirmarSenha = "Confirme sua senha.";
   } else if (confirmation !== password) {

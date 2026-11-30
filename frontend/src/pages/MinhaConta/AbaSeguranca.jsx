@@ -5,6 +5,7 @@ import api from "../../api/axios";
 import { clearAuthSession } from "../../utils/authSession";
 import { apiMessage } from "../../utils/linkToken";
 import styles from "./Conta.module.css";
+import { PASSWORD_HINT, PASSWORD_MIN } from "../../utils/passwordPolicy";
 
 const EVENTOS = {
   login_sucesso: "Acesso realizado",
@@ -72,13 +73,13 @@ function AlterarSenha({ mfaAtivo }) {
 
   return (
     <section className={styles.panel} aria-labelledby="titulo-senha">
-      <header><div><h2 id="titulo-senha">Alterar senha</h2><p>Use pelo menos 10 caracteres. Frases longas são mais seguras e fáceis de lembrar.</p></div></header>
+      <header><div><h2 id="titulo-senha">Alterar senha</h2><p>{PASSWORD_HINT} Não é preciso trocar a senha periodicamente.</p></div></header>
       <Feedback valor={feedback} />
       <form className={styles.form} onSubmit={enviar}>
         <label>Senha atual<input type="password" autoComplete="current-password" required value={campos.senhaAtual} onChange={alterar("senhaAtual")} /></label>
         <div className={styles.formRow}>
-          <label>Nova senha<input type="password" autoComplete="new-password" required minLength={10} maxLength={128} value={campos.novaSenha} onChange={alterar("novaSenha")} /></label>
-          <label>Confirmar nova senha<input type="password" autoComplete="new-password" required maxLength={128} value={campos.confirmacaoSenha} onChange={alterar("confirmacaoSenha")} /></label>
+          <label>Nova senha<input type="password" autoComplete="new-password" required minLength={PASSWORD_MIN} value={campos.novaSenha} onChange={alterar("novaSenha")} /></label>
+          <label>Confirmar nova senha<input type="password" autoComplete="new-password" required value={campos.confirmacaoSenha} onChange={alterar("confirmacaoSenha")} /></label>
         </div>
         {mfaAtivo && <label>Código do autenticador<input inputMode="numeric" autoComplete="one-time-code" maxLength={11} required value={campos.codigo} onChange={alterar("codigo")} /><small>Ou um código de recuperação.</small></label>}
         <div className={styles.actions}><button type="submit" className={styles.primaryButton} disabled={enviando}>{enviando ? "Salvando..." : "Alterar senha"}</button></div>

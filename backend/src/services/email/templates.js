@@ -275,7 +275,7 @@ export const PRIORIDADE_TEMPLATE = {
 };
 
 export const renderizarTemplate = (tipo, dados) => {
+  if (!Object.hasOwn(TEMPLATES, tipo)) throw new Error(`Template de e-mail desconhecido: ${tipo}`);
   const template = TEMPLATES[tipo];
-  if (!template) throw new Error(`Template de e-mail desconhecido: ${tipo}`);
   return template(dados || {});
 };

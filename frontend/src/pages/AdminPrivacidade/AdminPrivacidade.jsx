@@ -5,6 +5,8 @@ import DocumentosAdmin from "./DocumentosAdmin";
 import AceitesAdmin from "./AceitesAdmin";
 import SolicitacoesAdmin from "./SolicitacoesAdmin";
 import { AuditoriaAdmin, ConfiguracaoAdmin, EmailsAdmin } from "./OutrasAbas";
+import RecuperacaoMfa from "./RecuperacaoMfa";
+import RetencaoAdmin from "./RetencaoAdmin";
 import styles from "../MinhaConta/Conta.module.css";
 
 const ABAS = [
@@ -13,6 +15,8 @@ const ABAS = [
   { id: "documentos", rotulo: "Documentos", Componente: DocumentosAdmin },
   { id: "aceites", rotulo: "Aceites", Componente: AceitesAdmin },
   { id: "emails", rotulo: "E-mails", Componente: EmailsAdmin },
+  { id: "mfa", rotulo: "Recuperação de 2FA", Componente: RecuperacaoMfa },
+  { id: "retencao", rotulo: "Retenção", Componente: RetencaoAdmin },
   { id: "auditoria", rotulo: "Auditoria", Componente: AuditoriaAdmin },
   { id: "configuracao", rotulo: "Configuração", Componente: ConfiguracaoAdmin },
 ];

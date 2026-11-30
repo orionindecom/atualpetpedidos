@@ -16,6 +16,7 @@ import {
 import styles from "../Cadastro/Cadastro.module.css";
 import SignupConsents from "../../components/SignupConsents/SignupConsents";
 import { aceitesCompletos, montarAceites } from "../../utils/signupConsents";
+import { PASSWORD_MIN } from "../../utils/passwordPolicy";
 
 const UFS = [
   "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT",
@@ -193,11 +194,11 @@ function CadastroGroomer() {
             <fieldset className={styles.section}>
               <legend>Acesso</legend>
               <label>Senha *
-                <input name="senha" type="password" value={form.senha} onChange={updateField} minLength={8} maxLength={128} autoComplete="new-password" required {...fieldProps("senha")} />
+                <input name="senha" type="password" value={form.senha} onChange={updateField} minLength={PASSWORD_MIN} autoComplete="new-password" required {...fieldProps("senha")} />
                 {fieldError("senha")}
               </label>
               <label>Confirmar senha *
-                <input name="confirmarSenha" type="password" value={form.confirmarSenha} onChange={updateField} maxLength={128} autoComplete="new-password" required {...fieldProps("confirmarSenha")} />
+                <input name="confirmarSenha" type="password" value={form.confirmarSenha} onChange={updateField} autoComplete="new-password" required {...fieldProps("confirmarSenha")} />
                 {fieldError("confirmarSenha")}
               </label>
             </fieldset>

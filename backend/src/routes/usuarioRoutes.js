@@ -1,6 +1,5 @@
 import express from 'express';
 import mongoose from 'mongoose';
-import bcrypt from 'bcryptjs';
 import Usuario from '../models/Usuario.js';
 import { proteger } from '../middlewares/authMiddleware.js';
 import { exigirPermissao } from '../middlewares/permissionMiddleware.js';
@@ -8,6 +7,9 @@ import { adminLimiter } from '../middlewares/rateLimitMiddleware.js';
 import { isValidObjectId, isStrongEnoughPassword, validateObjectIdParam, sendServerError } from '../utils/validation.js';
 import { PERMISSIONS, ROLE_PERMISSIONS, effectivePermissions } from '../utils/permissions.js';
 import { Sessao } from '../models/seguranca.js';
+import { gerarHashSenha } from '../utils/senhaHash.js';
+import { validarNovaSenha } from '../services/senhaPolicyService.js';
+import { configSenha } from '../config/seguranca.js';
 import { registrarEvento } from '../services/eventoSegurancaService.js';
 import { enviarEmail } from '../services/email/emailService.js';
 
@@ -66,7 +68,11 @@ const salvar = async (req, res) => {
     usuario.historicoAdministrativo ||= [];
     usuario.historicoAdministrativo.push({ acao: req.params.id ? 'edicao' : 'criacao', autorId: req.usuario._id, em: new Date(), antes,
       depois: { nomeResponsavel: usuario.nomeResponsavel, email: usuario.email, tipo, ativo, permissoes } });
-    if (senha) usuario.senha = await bcrypt.hash(senha, 12);
+    if (senha) {
+      const politica = await validarNovaSenha(senha, { email: emailNovo, nome: usuario.nomeResponsavel });
+      if (!politica.valida) return res.status(400).json({ message: politica.mensagem });
+      usuario.senha = await gerarHashSenha(senha, configSenha().bcryptCusto);
+    }
     if (req.params.id) usuario.tokenVersion = (usuario.tokenVersion || 0) + 1;
     await usuario.save();
     if (req.params.id && mongoose.connection.readyState === 1) {

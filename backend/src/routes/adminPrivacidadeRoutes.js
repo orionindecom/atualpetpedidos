@@ -16,7 +16,7 @@ import { EventoSeguranca } from "../models/seguranca.js";
 import { proteger } from "../middlewares/authMiddleware.js";
 import { exigirPermissao } from "../middlewares/permissionMiddleware.js";
 import { adminLimiter, contaSensivelLimiter } from "../middlewares/rateLimitMiddleware.js";
-import { erroConta, exigirReautenticacao, redefinirMfaPorAdministrador } from "../services/contaService.js";
+import { METODOS_CONFIRMACAO_IDENTIDADE, contaPrivilegiada, erroConta, exigirReautenticacao, redefinirMfaPorAdministrador } from "../services/contaService.js";
 import {
   atualizarConfiguracao,
   atualizarRascunho,
@@ -28,6 +28,7 @@ import {
 import { enviarEmail, resumoEmails, usoNormalDisponivel } from "../services/email/emailService.js";
 import { registrarEvento } from "../services/eventoSegurancaService.js";
 import { atualizarSolicitacaoAdmin, executarEncerramento, previaEncerramento } from "../services/privacidadeService.js";
+import { atualizarCategoria, bloquearRegistro, executarRetencao, relatorioRetencao } from "../services/retencaoService.js";
 import { urlPublicaApp } from "../config/seguranca.js";
 import { texto, tratar } from "../utils/respostas.js";
 import { isValidObjectId, validateObjectIdParam } from "../utils/validation.js";
@@ -377,13 +378,67 @@ router.get("/eventos", tratar(async (req, res) => {
 
 router.get("/emails", tratar(async (req, res) => res.json(await resumoEmails())));
 
-// Recuperação administrativa de 2FA (exige também a permissão de gestão de usuários).
+
+// ---------------------------------------------------------------------------
+// Recuperação administrativa de 2FA (exige também a permissão `usuarios`).
+const escaparRegex = (valor) => valor.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+router.get("/usuarios", exigirPermissao("usuarios"), tratar(async (req, res) => {
+  const busca = texto(req.query.busca, 80);
+  if (busca.length < 3) return res.json({ usuarios: [], metodos: METODOS_CONFIRMACAO_IDENTIDADE });
+  const regex = new RegExp(escaparRegex(busca), "i");
+  const usuarios = await Usuario.find({ encerradaEm: null, $or: [{ nomeResponsavel: regex }, { email: regex }, { nomeFantasia: regex }] })
+    .sort({ nomeResponsavel: 1 }).limit(20)
+    .select("nomeResponsavel nomeFantasia email tipo ativo permissoes mfa.ativo mfa.ativadoEm").lean();
+  return res.json({
+    usuarios: usuarios.map((u) => ({
+      _id: u._id, nomeResponsavel: u.nomeResponsavel, nomeFantasia: u.nomeFantasia, email: u.email, tipo: u.tipo, ativo: u.ativo,
+      mfaAtivo: Boolean(u.mfa?.ativo), mfaAtivadoEm: u.mfa?.ativadoEm || null, privilegiada: contaPrivilegiada(u),
+    })),
+    metodos: METODOS_CONFIRMACAO_IDENTIDADE,
+  });
+}));
+
 router.post("/usuarios/:id/2fa/redefinir", validateObjectIdParam(), exigirPermissao("usuarios"), contaSensivelLimiter, tratar(async (req, res) => {
   const motivo = texto(req.body?.motivo, 300);
-  if (motivo.length < 10) throw erroConta(400, "Descreva o motivo e como a identidade foi confirmada (mínimo 10 caracteres).");
+  if (motivo.length < 20) throw erroConta(400, "Descreva o pedido do titular e a confirmação de identidade (mínimo 20 caracteres).");
+  if (req.body?.confirmacao !== "REDEFINIR 2FA") throw erroConta(400, "Digite REDEFINIR 2FA para confirmar.");
   await exigirReautenticacao(req.usuario._id, { senha: req.body?.senha, codigo: req.body?.codigo });
-  await redefinirMfaPorAdministrador({ adminId: req.usuario._id, alvoId: req.params.id, motivo, req });
-  return res.json({ message: "2FA removido. O usuário deve configurá-lo novamente." });
+  await redefinirMfaPorAdministrador({ adminId: req.usuario._id, alvoId: req.params.id, motivo, metodo: req.body?.metodo, req });
+  return res.json({ message: "2FA removido, códigos de recuperação invalidados e sessões encerradas. O titular foi avisado por e-mail." });
+}));
+
+// ---------------------------------------------------------------------------
+// Retenção e descarte (simulação por padrão; execução real bloqueada por ambiente).
+router.get("/retencao", tratar(async (req, res) => res.json(await relatorioRetencao())));
+
+router.put("/retencao/:categoria", contaSensivelLimiter, tratar(async (req, res) => {
+  await exigirReautenticacao(req.usuario._id, { senha: req.body?.senha, codigo: req.body?.codigo });
+  const prazo = req.body?.prazoDias === null || req.body?.prazoDias === "" ? null : Number(req.body?.prazoDias);
+  const valor = await atualizarCategoria({
+    categoria: req.params.categoria,
+    prazoDias: prazo,
+    validadoJuridicamente: req.body?.validadoJuridicamente === true,
+    observacao: req.body?.observacao,
+    autorId: req.usuario._id,
+  });
+  await registrarEvento({ tipo: "retencao_configurada", categoria: "admin", atorId: req.usuario._id, req, detalhes: { categoriaRetencao: req.params.categoria, prazoDias: valor.prazoDias, validadoJuridicamente: valor.validadoJuridicamente } });
+  return res.json({ categoria: req.params.categoria, ...valor });
+}));
+
+router.post("/retencao/:categoria/simular", tratar(async (req, res) => (
+  res.json(await executarRetencao({ categoria: req.params.categoria, dryRun: true, atorId: req.usuario._id, req }))
+)));
+
+router.post("/retencao/:categoria/executar", contaSensivelLimiter, tratar(async (req, res) => {
+  if (req.body?.confirmacao !== "DESCARTAR") throw erroConta(400, "Digite DESCARTAR para confirmar.");
+  await exigirReautenticacao(req.usuario._id, { senha: req.body?.senha, codigo: req.body?.codigo });
+  return res.json(await executarRetencao({ categoria: req.params.categoria, dryRun: false, limite: req.body?.limite, atorId: req.usuario._id, req }));
+}));
+
+router.post("/retencao/:categoria/bloqueios", tratar(async (req, res) => {
+  const bloqueio = await bloquearRegistro({ categoria: req.params.categoria, documentoId: req.body?.documentoId, motivo: req.body?.motivo, autorId: req.usuario._id, req });
+  return res.status(201).json({ bloqueio: { _id: bloqueio._id, categoria: bloqueio.categoria, criadoEm: bloqueio.criadoEm } });
 }));
 
 export default router;

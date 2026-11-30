@@ -53,9 +53,10 @@ export const configEmail = () => ({
 });
 
 export const configSenha = () => ({
-  tamanhoMinimo: lerInteiro(process.env.SENHA_TAMANHO_MINIMO, 10, 8, 64),
-  tamanhoMaximo: 128,
-  verificarVazamento: lerBooleano(process.env.SENHA_VERIFICAR_VAZAMENTO, false),
+  // NIST SP 800-63B-4: 15 caracteres quando a senha é o único fator (o 2FA é opcional).
+  tamanhoMinimo: lerInteiro(process.env.SENHA_TAMANHO_MINIMO, 15, 15, 64),
+  // Ligada por padrão em produção (k-anonimato; falha de rede não bloqueia).
+  verificarVazamento: lerBooleano(process.env.SENHA_VERIFICAR_VAZAMENTO, emProducao()),
   bcryptCusto: lerInteiro(process.env.BCRYPT_CUSTO, 12, 4, 15),
 });
 

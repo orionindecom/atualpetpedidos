@@ -29,6 +29,7 @@ import {
 import {
   abrirSolicitacaoDaConta,
   cancelarSolicitacaoDoUsuario,
+  confirmacaoSimplificada,
   consentimentosAtuais,
   exportarDadosDoUsuario,
   listarSolicitacoesDoUsuario,
@@ -278,6 +279,9 @@ router.post("/privacidade/solicitacoes/:id/cancelar", ...LIVRE, validateObjectId
   await cancelarSolicitacaoDoUsuario({ usuarioId: req.usuario._id, id: req.params.id, req });
   return res.json({ message: "Solicitação cancelada." });
 }));
+
+// Confirmação simplificada e imediata (LGPD, art. 19, I).
+router.get("/privacidade/confirmacao", ...LIVRE, tratar(async (req, res) => res.json(await confirmacaoSimplificada(req.usuario._id))));
 
 router.get("/privacidade/exportacao", ...LIVRE, tratar(async (req, res) => {
   if (!(await limitar(res, `exportacao:${req.usuario._id}`, 5, 60 * 60 * 1000))) return undefined;

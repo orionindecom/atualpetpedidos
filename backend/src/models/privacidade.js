@@ -133,8 +133,10 @@ export const Consentimento = mongoose.model("Consentimento", consentimentoSchema
 
 // ---------------------------------------------------------------------------
 export const CATEGORIAS_SOLICITACAO = Object.freeze({
-  confirmacao_tratamento: { rotulo: "Confirmação da existência de tratamento", prazo: "legal", dias: 15 },
-  acesso: { rotulo: "Acesso aos dados pessoais", prazo: "legal", dias: 15 },
+  // Art. 19, II da LGPD: declaração clara e completa em até 15 dias. O formato
+  // simplificado (art. 19, I) é atendido na hora em Minha conta › Privacidade.
+  confirmacao_tratamento: { rotulo: "Declaração completa de confirmação de tratamento (art. 19, II)", prazo: "legal", dias: 15 },
+  acesso: { rotulo: "Declaração completa de acesso aos dados (art. 19, II)", prazo: "legal", dias: 15 },
   correcao: { rotulo: "Correção de dados incompletos, inexatos ou desatualizados", prazo: "interno" },
   anonimizacao_bloqueio_eliminacao: { rotulo: "Anonimização, bloqueio ou eliminação de dados desnecessários ou excessivos", prazo: "interno" },
   portabilidade: { rotulo: "Portabilidade dos dados", prazo: "interno" },
@@ -193,6 +195,7 @@ const solicitacaoTitularSchema = new Schema(
     resposta: { type: String, trim: true, maxlength: 8000, default: "" },
     encerradaEm: { type: Date, default: null },
     encerramentoContaExecutadoEm: { type: Date, default: null },
+    anonimizadaEm: { type: Date },
     historico: { type: [historicoSolicitacaoSchema], default: [] },
     criadaEm: { type: Date, default: Date.now },
     atualizadaEm: { type: Date, default: Date.now },
@@ -232,3 +235,33 @@ const configuracaoPrivacidadeSchema = new Schema(
   { versionKey: false }
 );
 export const ConfiguracaoPrivacidade = mongoose.model("ConfiguracaoPrivacidade", configuracaoPrivacidadeSchema, "configuracoes_privacidade");
+
+// ---------------------------------------------------------------------------
+// Retenção e descarte. Os prazos começam vazios: nenhuma categoria fica elegível
+// até a empresa definir o prazo e marcar a validação jurídica.
+const configuracaoRetencaoSchema = new Schema(
+  {
+    _id: { type: String, default: "retencao" },
+    categorias: { type: Schema.Types.Mixed, default: {} },
+    alteradoPor: { type: Schema.Types.ObjectId, ref: "Usuario", default: null },
+    alteradoEm: { type: Date, default: null },
+  },
+  { versionKey: false, minimize: false }
+);
+export const ConfiguracaoRetencao = mongoose.model("ConfiguracaoRetencao", configuracaoRetencaoSchema, "configuracoes_retencao");
+
+// Bloqueio de descarte de um registro (processo judicial, auditoria, pedido do titular etc.).
+const bloqueioRetencaoSchema = new Schema(
+  {
+    categoria: { type: String, required: true, maxlength: 60 },
+    documentoId: { type: Schema.Types.ObjectId, required: true },
+    motivo: { type: String, required: true, trim: true, maxlength: 500 },
+    criadoPor: { type: Schema.Types.ObjectId, ref: "Usuario", required: true },
+    criadoEm: { type: Date, default: Date.now },
+    removidoEm: { type: Date, default: null },
+    removidoPor: { type: Schema.Types.ObjectId, ref: "Usuario", default: null },
+  },
+  { versionKey: false }
+);
+bloqueioRetencaoSchema.index({ categoria: 1, documentoId: 1, removidoEm: 1 });
+export const BloqueioRetencao = mongoose.model("BloqueioRetencao", bloqueioRetencaoSchema, "bloqueios_retencao");

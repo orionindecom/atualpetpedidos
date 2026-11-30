@@ -1,9 +1,11 @@
-import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
+import crypto from "node:crypto";
+import { consumirLimite } from "./limiteDistribuidoService.js";
 import { configEmail, configMfa, configSenha, configTokens, urlPublicaApp } from "../config/seguranca.js";
 import Usuario from "../models/Usuario.js";
 import { cadastroExternoBloqueiaAcesso } from "../utils/userAccess.js";
+import { conferirSenha, gerarHashSenha } from "../utils/senhaHash.js";
 import { hasPermission } from "../utils/permissions.js";
 import { emailFormatoValido, mascararEmail, normalizarEmail } from "../utils/seguranca.js";
 import { enviarEmail } from "./email/emailService.js";
@@ -30,10 +32,11 @@ export const erroConta = (status, message, code) => Object.assign(new Error(mess
 const MINUTO_MS = 60 * 1000;
 const HORA_MS = 60 * MINUTO_MS;
 
-// Hash fictício para igualar o tempo de resposta quando a conta não existe.
-const HASH_FICTICIO = bcrypt.hashSync("hash-ficticio-para-tempo-constante", 10);
+// Hash fictício (mesmo custo das senhas reais) para igualar o tempo de resposta
+// quando a conta não existe.
+const HASH_FICTICIO = "$2b$12$Z7JdUGwduj0V1BrvRXtFkeA45E5fCZaXUwkIpEdrtP285hAt5J5fa";
 export const compararSenhaTempoConstante = async (senha, hash) => {
-  const resultado = await bcrypt.compare(typeof senha === "string" ? senha : "", hash || HASH_FICTICIO);
+  const resultado = await conferirSenha(typeof senha === "string" ? senha : "", hash || HASH_FICTICIO);
   return Boolean(hash) && resultado;
 };
 
@@ -149,7 +152,7 @@ export const redefinirSenha = async ({ token, novaSenha, req }) => {
   if (!consumido) throw erroConta(400, "Link inválido ou expirado. Solicite uma nova redefinição.", "TOKEN_INVALIDO");
 
   const agora = new Date();
-  const senhaHash = await bcrypt.hash(novaSenha, configSenha().bcryptCusto);
+  const senhaHash = await gerarHashSenha(novaSenha, configSenha().bcryptCusto);
   await Usuario.updateOne(
     { _id: usuario._id },
     {
@@ -180,13 +183,13 @@ export const redefinirSenha = async ({ token, novaSenha, req }) => {
 // Alteração de senha (usuário autenticado)
 export const alterarSenha = async ({ usuarioId, senhaAtual, novaSenha, codigo, req }) => {
   const usuario = await exigirReautenticacao(usuarioId, { senha: senhaAtual, codigo });
-  if (await bcrypt.compare(typeof novaSenha === "string" ? novaSenha : "", usuario.senha)) {
+  if (await conferirSenha(typeof novaSenha === "string" ? novaSenha : "", usuario.senha)) {
     throw erroConta(400, "A nova senha deve ser diferente da atual.", "SENHA_REPETIDA");
   }
   const politica = await validarNovaSenha(novaSenha, { email: usuario.email, nome: nomeExibicao(usuario) });
   if (!politica.valida) throw erroConta(400, politica.mensagem, "SENHA_FRACA");
   const agora = new Date();
-  const senhaHash = await bcrypt.hash(novaSenha, configSenha().bcryptCusto);
+  const senhaHash = await gerarHashSenha(novaSenha, configSenha().bcryptCusto);
   const atualizado = await Usuario.findOneAndUpdate(
     { _id: usuario._id },
     { $set: { senha: senhaHash, senhaAlteradaEm: agora }, $inc: { tokenVersion: 1 } },
@@ -460,24 +463,47 @@ export const regenerarCodigosRecuperacao = async ({ usuarioId, senha, codigo, re
 };
 
 // Recuperação administrativa: remove o 2FA de quem perdeu o autenticador e os códigos.
-export const redefinirMfaPorAdministrador = async ({ adminId, alvoId, motivo, req }) => {
+export const METODOS_CONFIRMACAO_IDENTIDADE = Object.freeze({
+  videochamada: "Videochamada com documento",
+  presencial: "Presencialmente, com documento",
+  contato_contrato: "Contato do responsável registrado em contrato",
+  outro_registrado: "Outro (descrito na justificativa)",
+});
+
+// Recuperação administrativa: remove o 2FA de quem perdeu o autenticador e os códigos.
+// Proteções contra bypass do segundo fator:
+// - nunca para a própria conta; uma redefinição por conta a cada 24 h;
+// - conta privilegiada (admin/comercial/gestão de usuários ou privacidade) só por
+//   administrador que esteja, ele próprio, com 2FA ativo;
+// - remove segredo e TODOS os códigos de recuperação, revoga sessões e avisa o titular;
+// - a conta não ganha acesso: o titular ainda precisa da senha (ou de "Esqueci minha senha").
+export const redefinirMfaPorAdministrador = async ({ adminId, alvoId, motivo, metodo, req }) => {
   if (String(adminId) === String(alvoId)) throw erroConta(409, "Peça a outro administrador para redefinir o seu 2FA.", "AUTO_REDEFINICAO");
-  const alvo = await Usuario.findById(alvoId).select("email nomeResponsavel nomeProfissional nomeFantasia mfa.ativo");
-  if (!alvo) throw erroConta(404, "Usuário não encontrado.");
+  if (!Object.hasOwn(METODOS_CONFIRMACAO_IDENTIDADE, metodo)) throw erroConta(400, "Informe como a identidade do titular foi confirmada.");
+  const [ator, alvo] = await Promise.all([
+    Usuario.findById(adminId).select("tipo ativo permissoes mfa.ativo"),
+    Usuario.findById(alvoId).select("email tipo permissoes nomeResponsavel nomeProfissional nomeFantasia mfa.ativo ativo encerradaEm"),
+  ]);
+  if (!alvo || alvo.encerradaEm) throw erroConta(404, "Usuário não encontrado.");
   if (!alvo.mfa?.ativo) throw erroConta(409, "O usuário não possui 2FA ativo.", "MFA_INATIVO");
+  if (contaPrivilegiada(alvo) && (ator?.tipo !== "admin" || !ator.mfa?.ativo)) {
+    throw erroConta(403, "Contas privilegiadas só podem ter o 2FA redefinido por um administrador com 2FA ativo.", "MFA_ATOR_EXIGIDO");
+  }
+  const janela = await consumirLimite(`mfa-reset-admin:${alvo._id}`, { max: 1, janelaMs: 24 * 60 * 60 * 1000 });
+  if (!janela.permitido) throw erroConta(429, "O 2FA desta conta já foi redefinido nas últimas 24 horas.", "MFA_RESET_RECENTE");
   const agora = new Date();
   await Usuario.updateOne({ _id: alvo._id }, {
     $set: { "mfa.ativo": false },
     $unset: { "mfa.segredoCifrado": 1, "mfa.codigosRecuperacao": 1, "mfa.ultimoPasso": 1, "mfa.ativadoEm": 1, "mfa.codigosGeradosEm": 1 },
   });
   await revogarTodasAsSessoes(alvo._id, "mfa_redefinido_admin");
-  await registrarEvento({ tipo: "mfa_redefinido_admin", categoria: "admin", usuarioId: alvo._id, atorId: adminId, req, detalhes: { motivo: String(motivo || "").slice(0, 300) } });
+  await registrarEvento({ tipo: "mfa_redefinido_admin", categoria: "admin", usuarioId: alvo._id, atorId: adminId, req, detalhes: { motivo: String(motivo || "").slice(0, 300), metodo, contaPrivilegiada: contaPrivilegiada(alvo) } });
   await enviarEmail({
     tipo: "alerta_seguranca",
     para: alvo.email,
     usuarioId: alvo._id,
     chaveIdempotencia: `mfa-redefinido/${alvo._id}/${agora.getTime()}`,
-    dados: { nome: nomeExibicao(alvo), descricao: "Um administrador removeu a autenticação em dois fatores da sua conta, a seu pedido. Configure-a novamente no próximo acesso.", em: agora, contato: contatoSuporte() },
+    dados: { nome: nomeExibicao(alvo), descricao: "Um administrador removeu a autenticação em dois fatores da sua conta e invalidou os códigos de recuperação anteriores. Se você não pediu isso, altere sua senha e fale com o suporte imediatamente. Configure o 2FA novamente no próximo acesso.", em: agora, contato: contatoSuporte() },
   });
   return { ok: true };
 };
@@ -487,7 +513,7 @@ export const redefinirMfaPorAdministrador = async ({ adminId, alvoId, motivo, re
 const PROPOSITO_MFA = "mfa_login";
 
 export const emitirDesafioMfa = (usuario) => jwt.sign(
-  { purpose: PROPOSITO_MFA, uid: String(usuario._id), tv: usuario.tokenVersion ?? 0 },
+  { purpose: PROPOSITO_MFA, uid: String(usuario._id), tv: usuario.tokenVersion ?? 0, jti: crypto.randomUUID() },
   getJwtSecret(),
   { expiresIn: "5m", algorithm: "HS256" }
 );

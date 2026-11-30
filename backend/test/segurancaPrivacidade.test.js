@@ -409,7 +409,8 @@ test("e-mail: falhas transitórias são repetidas; permanentes não; idempotênc
   provedor.simularFalhas([new ErroProvedorEmail("validation_error", { transitorio: false })]);
   const falha = await enviarEmail({ tipo: "alerta_seguranca", para: "b@teste.local", chaveIdempotencia: "teste/2", dados: { descricao: "x", em: new Date() } });
   assert.equal(falha.status, "falhou");
-  assert.equal((await EmailEnvio.findOne({ chaveIdempotencia: "teste/2" }).lean()).tentativas, 3);
+  // Erro permanente: uma única tentativa.
+  assert.equal((await EmailEnvio.findOne({ chaveIdempotencia: "teste/2" }).lean()).tentativas, 1);
   assert.equal(await EventoSeguranca.countDocuments({ tipo: "email_falha" }), 1);
 });
 
@@ -492,12 +493,17 @@ test("2FA: ativação, login em duas etapas, código repetido e de recuperação
   const certo = await http("POST", "/auth/login/2fa", { body: { desafio: etapa1.body.desafio, codigo } });
   assert.equal(certo.status, 200);
   assert.ok(certo.body.token);
-  // O mesmo código não pode ser reutilizado.
+  // O desafio vale para um único login; o mesmo código também não pode ser reutilizado.
   const reuso = await http("POST", "/auth/login/2fa", { body: { desafio: etapa1.body.desafio, codigo } });
   assert.equal(reuso.status, 401);
-  const recuperacao = await http("POST", "/auth/login/2fa", { body: { desafio: etapa1.body.desafio, codigo: codigos[0].toLowerCase() } });
+  const etapa1b = await http("POST", "/auth/login", { body: { email: usuario.email, senha: SENHA } });
+  assert.equal((await http("POST", "/auth/login/2fa", { body: { desafio: etapa1b.body.desafio, codigo } })).status, 401);
+  const recuperacao = await http("POST", "/auth/login/2fa", { body: { desafio: etapa1b.body.desafio, codigo: codigos[0].toLowerCase() } });
   assert.equal(recuperacao.status, 200);
-  assert.equal((await http("POST", "/auth/login/2fa", { body: { desafio: etapa1.body.desafio, codigo: codigos[0] } })).status, 401);
+  // Zera o limite de tentativas (já testado à parte) para isolar a reutilização do código.
+  await ContadorUso.deleteMany({ _id: /mfa-login/ });
+  const etapa1c = await http("POST", "/auth/login", { body: { email: usuario.email, senha: SENHA } });
+  assert.equal((await http("POST", "/auth/login/2fa", { body: { desafio: etapa1c.body.desafio, codigo: codigos[0] } })).status, 401);
   // Desafio não é token de acesso.
   assert.equal((await http("GET", "/auth/me", { token: etapa1.body.desafio })).status, 401);
 });
@@ -523,9 +529,20 @@ test("2FA: desativação exige senha e código; recuperação administrativa é 
   // Sem permissão `usuarios`, um gestor de privacidade não remove 2FA alheio.
   const comercial = await criarUsuario({ tipo: "comercial", permissoes: { privacidade: true } });
   const tComercial = await entrar(comercial);
-  assert.equal((await http("POST", `/admin/privacidade/usuarios/${usuario._id}/2fa/redefinir`, { token: tComercial, body: { senha: SENHA, motivo: "Perdeu o celular, identidade confirmada" } })).status, 403);
-  const redefinido = await http("POST", `/admin/privacidade/usuarios/${usuario._id}/2fa/redefinir`, { token: admin.token, body: { senha: SENHA, motivo: "Perdeu o celular, identidade confirmada por vídeo" } });
+  const pedido = { senha: SENHA, metodo: "videochamada", confirmacao: "REDEFINIR 2FA", motivo: "Titular perdeu o celular; identidade confirmada por vídeo em 30/11." };
+  assert.equal((await http("POST", `/admin/privacidade/usuarios/${usuario._id}/2fa/redefinir`, { token: tComercial, body: pedido })).status, 403);
+  // Justificativa curta, sem confirmação ou sem método: recusado.
+  assert.equal((await http("POST", `/admin/privacidade/usuarios/${usuario._id}/2fa/redefinir`, { token: admin.token, body: { ...pedido, motivo: "curto" } })).status, 400);
+  assert.equal((await http("POST", `/admin/privacidade/usuarios/${usuario._id}/2fa/redefinir`, { token: admin.token, body: { ...pedido, confirmacao: "sim" } })).status, 400);
+  assert.equal((await http("POST", `/admin/privacidade/usuarios/${usuario._id}/2fa/redefinir`, { token: admin.token, body: { ...pedido, metodo: "" } })).status, 400);
+  // Própria conta: proibido.
+  assert.equal((await http("POST", `/admin/privacidade/usuarios/${admin.usuario._id}/2fa/redefinir`, { token: admin.token, body: pedido })).status, 409);
+  const redefinido = await http("POST", `/admin/privacidade/usuarios/${usuario._id}/2fa/redefinir`, { token: admin.token, body: pedido });
   assert.equal(redefinido.status, 200);
+  const semSegredos = await Usuario.findById(usuario._id).select("+mfa.segredoCifrado +mfa.codigosRecuperacao").lean();
+  assert.equal(semSegredos.mfa.segredoCifrado, undefined);
+  assert.equal(semSegredos.mfa.codigosRecuperacao, undefined);
+  assert.ok(provedor.mensagens.some((m) => m.para === usuario.email && /removeu a autenticação em dois fatores/.test(m.texto)));
   assert.equal((await Usuario.findById(usuario._id).lean()).mfa.ativo, false);
   assert.ok(await EventoSeguranca.exists({ tipo: "mfa_redefinido_admin", atorId: admin.usuario._id }));
   assert.equal((await http("GET", "/auth/me", { token })).status, 401);

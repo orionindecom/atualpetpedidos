@@ -1,3 +1,4 @@
+import { PASSWORD_MIN } from "../../utils/passwordPolicy";
 import { useId, useMemo, useState } from "react";
 import api from "../../api/axios";
 import ConfirmDialog from "../ConfirmDialog/ConfirmDialog";
@@ -203,7 +204,6 @@ function UserFormModal({ user, presets, currentUserId, onClose, onSaved }) {
                       {...fieldProps("senha")}
                       type={showPassword ? "text" : "password"}
                       value={form.senha}
-                      maxLength={128}
                       autoComplete="new-password"
                       placeholder={isNew ? "" : "Manter senha atual"}
                       onChange={(event) => updateField("senha", event.target.value)}
@@ -214,7 +214,7 @@ function UserFormModal({ user, presets, currentUserId, onClose, onSaved }) {
                   </div>
                   {fieldError("senha") || (
                     <small className={styles.help}>
-                      {isNew ? "Mínimo de 8 caracteres." : "Preencha somente para definir uma nova senha."}
+                      {isNew ? `Mínimo de ${PASSWORD_MIN} caracteres.` : "Preencha somente para definir uma nova senha."}
                     </small>
                   )}
                 </div>

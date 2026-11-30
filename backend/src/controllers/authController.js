@@ -1,6 +1,8 @@
 import { effectivePermissions } from "../utils/permissions.js";
 import Usuario from "../models/Usuario.js";
-import bcrypt from "bcryptjs";
+import { gerarHashSenha, hashLegadoTruncado } from "../utils/senhaHash.js";
+import { validarNovaSenha } from "../services/senhaPolicyService.js";
+import { configSenha } from "../config/seguranca.js";
 import { avaliarPendencias, codigoPendencia } from "../middlewares/authMiddleware.js";
 import { iniciarSessao, revogarSessao } from "../services/sessaoService.js";
 import { obterRequisitosAceite, registrarManifestacoes } from "../services/documentoLegalService.js";
@@ -100,7 +102,13 @@ const cadastrarContaExterna = async (
       });
     }
 
-    const senhaHash = await bcrypt.hash(parsed.data.senha, 10);
+    // Mesma política da alteração e da recuperação de senha (senhas comuns, vazadas, dados da conta).
+    const politica = await validarNovaSenha(parsed.data.senha, { email: parsed.data.email, nome: parsed.data.nomeResponsavel });
+    if (!politica.valida) {
+      return res.status(400).json({ message: "Dados de cadastro inválidos", errors: { senha: politica.mensagem } });
+    }
+
+    const senhaHash = await gerarHashSenha(parsed.data.senha, configSenha().bcryptCusto);
 
     const cadastro = {
       nomeResponsavel: parsed.data.nomeResponsavel,
@@ -231,6 +239,11 @@ export const login = async (req, res) => {
       });
     }
 
+    // Hash antigo de senha com mais de 72 bytes (o bcrypt ignorou o final):
+    // regrava no formato sem truncamento, aproveitando a senha correta recebida.
+    const regravarSenha = hashLegadoTruncado(senha, usuario.senha);
+    if (regravarSenha) usuario.senha = await gerarHashSenha(senha, configSenha().bcryptCusto);
+
     if (!usuario.ativo) {
       return res.status(403).json({
         message: "Usuário desativado",
@@ -255,6 +268,7 @@ export const login = async (req, res) => {
     }
 
     if (usuario.mfa?.ativo) {
+      if (regravarSenha) await usuario.save();
       return res.status(200).json({
         mfaObrigatorio: true,
         desafio: emitirDesafioMfa(usuario),
@@ -299,6 +313,12 @@ export const loginSegundoFator = async (req, res) => {
     if (!resultado.ok) {
       await registrarEvento({ tipo: "login_mfa_falha", usuarioId: usuario._id, req });
       return res.status(401).json({ code: "MFA_INVALIDO", message: "Código inválido. Tente novamente." });
+    }
+
+    // Cada desafio vale para um único login concluído.
+    const usoDesafio = await consumirLimite(`mfa-desafio:${desafio.jti || desafio.uid + desafio.iat}`, { max: 1, janelaMs: 10 * 60 * 1000 });
+    if (!usoDesafio.permitido) {
+      return res.status(401).json({ code: "DESAFIO_EXPIRADO", message: "A verificação expirou. Entre novamente." });
     }
 
     return await concluirLogin(req, res, usuario, { mfa: true });

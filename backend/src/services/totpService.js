@@ -102,7 +102,7 @@ export const cifrarSegredo = (segredo) => {
   const chave = obterChave();
   if (!chave) throw new Error("MFA_ENCRYPTION_KEY ausente ou inválida");
   const iv = crypto.randomBytes(12);
-  const cifra = crypto.createCipheriv("aes-256-gcm", chave, iv);
+  const cifra = crypto.createCipheriv("aes-256-gcm", chave, iv, { authTagLength: 16 });
   const conteudo = Buffer.concat([cifra.update(segredo, "utf8"), cifra.final()]);
   const tag = cifra.getAuthTag();
   return ["v1", iv.toString("base64url"), tag.toString("base64url"), conteudo.toString("base64url")].join(":");
@@ -113,8 +113,11 @@ export const decifrarSegredo = (valor) => {
   if (!chave) throw new Error("MFA_ENCRYPTION_KEY ausente ou inválida");
   const [versao, iv, tag, conteudo] = String(valor).split(":");
   if (versao !== "v1") throw new Error("Formato de segredo desconhecido");
-  const decifra = crypto.createDecipheriv("aes-256-gcm", chave, Buffer.from(iv, "base64url"));
-  decifra.setAuthTag(Buffer.from(tag, "base64url"));
+  // Tag de 16 bytes exigida: tags truncadas são recusadas.
+  const tagBuffer = Buffer.from(tag, "base64url");
+  if (tagBuffer.length !== 16) throw new Error("Tag de autenticação inválida");
+  const decifra = crypto.createDecipheriv("aes-256-gcm", chave, Buffer.from(iv, "base64url"), { authTagLength: 16 });
+  decifra.setAuthTag(tagBuffer);
   return Buffer.concat([decifra.update(Buffer.from(conteudo, "base64url")), decifra.final()]).toString("utf8");
 };
 

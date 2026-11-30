@@ -152,6 +152,10 @@ export const TIPOS_EVENTO = Object.freeze([
   "auditoria_exportada",
   "email_cota_alerta",
   "email_falha",
+  "retencao_configurada",
+  "retencao_simulada",
+  "retencao_executada",
+  "retencao_bloqueio",
 ]);
 
 const eventoSegurancaSchema = new Schema(

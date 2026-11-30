@@ -1,5 +1,5 @@
 import dotenv from "dotenv";
-import bcrypt from "bcryptjs";
+import { gerarHashSenha } from "../utils/senhaHash.js";
 import Usuario from "../models/Usuario.js";
 import { connectDB } from "../config/db.js";
 import {
@@ -19,7 +19,7 @@ const criarAdmin = async () => {
 
     if (!isValidEmail(adminEmail) || !isStrongEnoughPassword(adminPassword)) {
       console.error(
-        "Defina ADMIN_EMAIL válido e ADMIN_PASSWORD com pelo menos 8 caracteres."
+        "Defina ADMIN_EMAIL válido e ADMIN_PASSWORD com pelo menos 15 caracteres."
       );
       process.exit(1);
     }
@@ -37,7 +37,7 @@ const criarAdmin = async () => {
       process.exit();
     }
 
-    const senhaHash = await bcrypt.hash(adminPassword, 10);
+    const senhaHash = await gerarHashSenha(adminPassword, 10);
 
     await Usuario.create({
       nomeResponsavel: "Administrador",

@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { configEmail, emProducao } from "../../config/seguranca.js";
-import { EmailEnvio } from "../../models/seguranca.js";
+import { ContadorUso, EmailEnvio } from "../../models/seguranca.js";
 import { esperar, hashEmail, mascararEmail, normalizarEmail } from "../../utils/seguranca.js";
 import { decrementar, incrementarSeAbaixo, lerContador, consumirLimite } from "../limiteDistribuidoService.js";
 import { registrarEvento } from "../eventoSegurancaService.js";
@@ -65,6 +65,24 @@ const reservarCota = async (config, prioridade) => {
   }
   return { reservado: true, chaves, contagemDia: dia.count, contagemMes: mes.count };
 };
+
+const saturarCota = async (config, codigo) => {
+  const agora = new Date();
+  const chaves = chavesCota(agora);
+  if (codigo === "monthly_quota_exceeded") {
+    await ContadorUso.updateOne({ _id: chaves.mes }, { $max: { count: config.limiteMensal }, $setOnInsert: { expiraEm: new Date(fimDoMesUtc(agora).getTime() + 35 * DIA_MS) } }, { upsert: true });
+  } else {
+    await ContadorUso.updateOne({ _id: chaves.dia }, { $max: { count: config.limiteDiario }, $setOnInsert: { expiraEm: new Date(fimDoDiaUtc(agora).getTime() + 2 * DIA_MS) } }, { upsert: true });
+  }
+};
+
+// Envios que ficaram "pendente" por interrupção da instância (ex.: Cloud Run
+// encerrado no meio do envio). O conteúdo não é guardado (contém links com
+// token), então não há reenvio automático: o usuário pede de novo.
+export const marcarEnviosInterrompidos = (minutos = 15) => EmailEnvio.updateMany(
+  { status: "pendente", criadoEm: { $lt: new Date(Date.now() - minutos * 60 * 1000) } },
+  { $set: { status: "falhou", erroCodigo: "interrompido", atualizadoEm: new Date() } }
+);
 
 const liberarCota = async (chaves) => {
   if (!chaves) return;
@@ -176,7 +194,9 @@ export const enviarEmail = async ({ tipo, para, dados, usuarioId = null, chaveId
 
   const provedor = obterProvedor(config);
   let ultimoErro = null;
+  let tentativasFeitas = 0;
   for (let tentativa = 1; tentativa <= config.maxTentativas; tentativa += 1) {
+    tentativasFeitas = tentativa;
     try {
       const resultado = await comTempoLimite(provedor.enviar({
         de: config.remetente || "Central Comercial Atual Pet <no-reply@localhost>",
@@ -209,7 +229,10 @@ export const enviarEmail = async ({ tipo, para, dados, usuarioId = null, chaveId
   const status = ultimoErro?.cota ? "bloqueado_cota" : "falhou";
   // Mensagem não aceita pelo provedor não consome a franquia.
   if (!ultimoErro?.transitorio || ultimoErro?.cota) await liberarCota(reserva.chaves);
-  await atualizarEnvio(registro._id, { status, erroCodigo: codigo, tentativas: config.maxTentativas, provedor: provedor.nome });
+  // A Resend informou franquia esgotada (ex.: envios feitos fora da Central): o
+  // contador local passa a refletir o limite e novas tentativas param até virar o período.
+  if (ultimoErro?.cota) await saturarCota(config, ultimoErro.codigo).catch(() => {});
+  await atualizarEnvio(registro._id, { status, erroCodigo: codigo, tentativas: tentativasFeitas, provedor: provedor.nome });
   await registrarEvento({ tipo: "email_falha", categoria: "sistema", usuarioId, detalhes: { tipoEmail: tipo, erro: codigo } });
   return { status, erro: codigo };
 };
@@ -217,6 +240,7 @@ export const enviarEmail = async ({ tipo, para, dados, usuarioId = null, chaveId
 // Painel administrativo: uso da franquia e últimos envios (sem destinatários completos).
 export const resumoEmails = async () => {
   const config = configEmail();
+  await marcarEnviosInterrompidos().catch(() => {});
   const chaves = chavesCota();
   const [usoDia, usoMes, porStatus, recentes] = await Promise.all([
     lerContador(chaves.dia),

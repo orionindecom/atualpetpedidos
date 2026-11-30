@@ -1,10 +1,14 @@
 import Usuario from "../models/Usuario.js";
 import TabelaPreco from "../models/TabelaPreco.js";
-import bcrypt from "bcryptjs";
+import { gerarHashSenha } from "../utils/senhaHash.js";
+import { validarNovaSenha } from "../services/senhaPolicyService.js";
+import { registrarEvento } from "../services/eventoSegurancaService.js";
+import { configSenha } from "../config/seguranca.js";
 import {
   isNonEmptyString,
   isOptionalString,
   isStrongEnoughPassword,
+  SENHA_MINIMO,
   isValidObjectId,
   sendServerError,
 } from "../utils/validation.js";
@@ -322,11 +326,15 @@ export const redefinirSenhaCliente = async (req, res) => {
 
     if (!isStrongEnoughPassword(novaSenha)) {
       return res.status(400).json({
-        message: "A nova senha deve ter pelo menos 8 caracteres",
+        message: `A nova senha deve ter pelo menos ${SENHA_MINIMO} caracteres`,
       });
     }
 
     const cliente = await Usuario.findById(req.params.id);
+    const politica = await validarNovaSenha(novaSenha, { email: cliente?.email, nome: cliente?.nomeResponsavel });
+    if (cliente && !politica.valida) {
+      return res.status(400).json({ message: politica.mensagem });
+    }
 
     if (!isManagedAccount(cliente)) {
       return res.status(404).json({
@@ -334,12 +342,13 @@ export const redefinirSenhaCliente = async (req, res) => {
       });
     }
 
-    const senhaHash = await bcrypt.hash(novaSenha, 10);
+    const senhaHash = await gerarHashSenha(novaSenha, configSenha().bcryptCusto);
 
     cliente.senha = senhaHash;
     cliente.tokenVersion = (cliente.tokenVersion ?? 0) + 1;
 
     await cliente.save();
+    await registrarEvento({ tipo: "senha_redefinida", categoria: "admin", usuarioId: cliente._id, atorId: req.usuario?._id, req, detalhes: { senhaDefinidaPeloAdmin: true } });
     return res.status(200).json({
       message: "Senha redefinida com sucesso",
     });

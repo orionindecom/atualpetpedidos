@@ -280,6 +280,54 @@ export const exportarDadosDoUsuario = async (usuarioId) => {
 };
 
 // ---------------------------------------------------------------------------
+// Confirmação simplificada e imediata (LGPD, art. 19, I) para o titular autenticado.
+// A declaração completa (art. 19, II) continua disponível como solicitação com prazo de 15 dias.
+export const FORNECEDORES = Object.freeze([
+  { nome: "Google Cloud (Google LLC)", finalidade: "Hospedagem do servidor e cofre de segredos" },
+  { nome: "MongoDB Atlas (MongoDB, Inc.)", finalidade: "Banco de dados" },
+  { nome: "Vercel Inc.", finalidade: "Hospedagem da interface" },
+  { nome: "Cloudinary", finalidade: "Imagens e comprovantes" },
+  { nome: "Resend", finalidade: "E-mails transacionais" },
+  { nome: "Google (YouTube)", finalidade: "Vídeos de treinamento, somente com consentimento" },
+]);
+
+export const confirmacaoSimplificada = async (usuarioId) => {
+  const usuario = await Usuario.findById(usuarioId)
+    .select("tipo nomeResponsavel email telefone whatsapp cnpj razaoSocial nomeFantasia cidade estado nomeProfissional instagram tiktok createdAt mfa.ativo")
+    .lean();
+  if (!usuario) throw erroConta(404, "Conta não encontrada.");
+  const [pedidos, sessoes, aceites, consentimentos, solicitacoes, participacoesNatal] = await Promise.all([
+    usuario.tipo === "cliente" ? Pedido.countDocuments({ clienteId: usuarioId }) : 0,
+    Sessao.countDocuments({ usuarioId }),
+    AceiteDocumento.countDocuments({ usuarioId }),
+    Consentimento.countDocuments({ usuarioId }),
+    SolicitacaoTitular.countDocuments({ usuarioId }),
+    usuario.tipo === "cliente" ? NatalParticipacao.countDocuments({ clienteId: usuarioId }).catch(() => 0) : 0,
+  ]);
+  const categorias = [
+    { categoria: "Identificação e contato", presente: true, campos: ["nome", "e-mail", usuario.telefone && "telefone", usuario.whatsapp && "WhatsApp", usuario.nomeProfissional && "nome profissional", (usuario.instagram || usuario.tiktok) && "redes sociais", (usuario.cidade || usuario.estado) && "cidade/UF"].filter(Boolean), finalidade: "Cadastro, acesso e relacionamento comercial" },
+    { categoria: "Dados da empresa", presente: Boolean(usuario.cnpj || usuario.razaoSocial), campos: ["razão social", "nome fantasia", "CPF/CNPJ"], finalidade: "Relação comercial e obrigações fiscais" },
+    { categoria: "Credenciais", presente: true, campos: ["senha (apenas hash)", usuario.mfa?.ativo && "2FA (segredo cifrado)"].filter(Boolean), finalidade: "Segurança do acesso" },
+    { categoria: "Pedidos", presente: pedidos > 0, quantidade: pedidos, finalidade: "Execução dos pedidos, faturamento e entrega" },
+    { categoria: "Sessões e registros de acesso", presente: sessoes > 0, quantidade: sessoes, finalidade: "Segurança e Marco Civil da Internet (art. 15)" },
+    { categoria: "Aceites de documentos", presente: aceites > 0, quantidade: aceites, finalidade: "Prova das manifestações" },
+    { categoria: "Consentimentos opcionais", presente: consentimentos > 0, quantidade: consentimentos, finalidade: "Registro das suas escolhas" },
+    { categoria: "Solicitações de privacidade", presente: solicitacoes > 0, quantidade: solicitacoes, finalidade: "Atendimento aos seus direitos" },
+    { categoria: "Cadastros feitos por você no Natal Premiado 2026", presente: participacoesNatal > 0, quantidade: participacoesNatal, finalidade: "Campanha (dados de terceiros, não exibidos aqui)" },
+  ].filter((item) => item.presente);
+  return {
+    formato: "simplificado",
+    fundamento: "LGPD, art. 19, I",
+    geradoEm: new Date().toISOString(),
+    tratamentoExistente: true,
+    titularDesde: usuario.createdAt,
+    categorias,
+    compartilhamento: FORNECEDORES,
+    declaracaoCompleta: "Para a declaração completa (origem, critérios, finalidades detalhadas), abra uma solicitação: prazo de até 15 dias (art. 19, II).",
+  };
+};
+
+// ---------------------------------------------------------------------------
 // Consentimentos opcionais
 export const registrarConsentimento = async ({ usuarioId, finalidade, concedido, origem, req }) => {
   if (!Object.hasOwn(FINALIDADES_CONSENTIMENTO, finalidade) || typeof concedido !== "boolean") {

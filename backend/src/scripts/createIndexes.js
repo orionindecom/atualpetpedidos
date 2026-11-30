@@ -62,6 +62,7 @@ const run = async () => {
     privacidade.AceiteDocumento,
     privacidade.Consentimento,
     privacidade.SolicitacaoTitular,
+    privacidade.BloqueioRetencao,
   ];
   const desconhecidos = somente.filter((nome) => !todos.some((model) => model.modelName === nome));
   if (desconhecidos.length > 0) throw new Error(`Modelos desconhecidos em INDEX_MODELS: ${desconhecidos.join(", ")}`);
