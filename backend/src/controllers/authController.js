@@ -1,9 +1,21 @@
 import { effectivePermissions } from "../utils/permissions.js";
 import Usuario from "../models/Usuario.js";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
+import { avaliarPendencias, codigoPendencia } from "../middlewares/authMiddleware.js";
+import { iniciarSessao, revogarSessao } from "../services/sessaoService.js";
+import { obterRequisitosAceite, registrarManifestacoes } from "../services/documentoLegalService.js";
+import { registrarEvento } from "../services/eventoSegurancaService.js";
+import { consumirLimite } from "../services/limiteDistribuidoService.js";
+import {
+  carregarUsuarioComSegredos,
+  compararSenhaTempoConstante,
+  emitirDesafioMfa,
+  enviarVerificacaoEmail,
+  lerDesafioMfa,
+  verificarSegundoFator,
+} from "../services/contaService.js";
 import { isValidEmail, sendServerError } from "../utils/validation.js";
-import { measureStage, measureStageSync } from "../utils/performance.js";
+import { measureStage } from "../utils/performance.js";
 import { cadastroExternoBloqueiaAcesso } from "../utils/userAccess.js";
 import {
   buildDocumentDuplicateCandidates,
@@ -13,28 +25,20 @@ import {
   validateCadastroPayload,
 } from "../utils/cadastroValidation.js";
 
-const getJwtSecret = () => {
-  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
-    throw new Error("JWT_SECRET ausente ou fraco");
-  }
-
-  return process.env.JWT_SECRET;
-};
-
-const gerarToken = (usuario) => {
-  return jwt.sign(
-    {
-      id: usuario._id,
-      tipo: usuario.tipo,
-      tabelaPrecoId: usuario.tabelaPrecoId,
-      tokenVersion: usuario.tokenVersion ?? 0,
-    },
-    getJwtSecret(),
-    {
-      expiresIn: process.env.JWT_EXPIRES_IN || "8h",
-      algorithm: "HS256",
+// Manifestações enviadas no cadastro: { aceites: { termos_uso: { documentoId, confirmado }, ... } }.
+const manifestacoesDoCadastro = (body, requisitos) => {
+  const enviados = body?.aceites && typeof body.aceites === "object" ? body.aceites : {};
+  const itens = [];
+  const faltando = [];
+  for (const tipo of Object.keys(requisitos.documentos)) {
+    const item = enviados[tipo];
+    if (item && item.confirmado === true && typeof item.documentoId === "string") {
+      itens.push({ tipo, documentoId: item.documentoId, confirmado: true });
+    } else {
+      faltando.push(tipo);
     }
-  );
+  }
+  return { itens, faltando };
 };
 
 const cadastrarContaExterna = async (
@@ -84,6 +88,18 @@ const cadastrarContaExterna = async (
       });
     }
 
+    // Documentos vigentes: com o aceite obrigatório ativo, o cadastro exige as
+    // manifestações (Termos: aceite; Política: ciência), registradas separadamente.
+    const requisitos = await obterRequisitosAceite();
+    const manifestacoes = manifestacoesDoCadastro(req.body, requisitos);
+    if (requisitos.aceiteObrigatorio && manifestacoes.faltando.length > 0) {
+      return res.status(400).json({
+        message: "Leia e aceite os Termos de Uso e declare ciência da Política de Privacidade.",
+        errors: { aceites: "Confirme os documentos para enviar o cadastro." },
+        documentos: requisitos.documentos,
+      });
+    }
+
     const senhaHash = await bcrypt.hash(parsed.data.senha, 10);
 
     const cadastro = {
@@ -98,6 +114,13 @@ const cadastrarContaExterna = async (
     }
 
     const novoUsuario = await Usuario.create(cadastro);
+
+    if (manifestacoes.itens.length > 0) {
+      await registrarManifestacoes({ usuario: novoUsuario, manifestacoes: manifestacoes.itens, req, origem: "cadastro" })
+        .catch(() => {});
+    }
+    // Verificação de e-mail para novos cadastros (não bloqueia o cadastro se o envio falhar).
+    await enviarVerificacaoEmail(novoUsuario).catch(() => {});
 
     return res.status(201).json({
       message,
@@ -149,6 +172,36 @@ export const cadastrarGroomer = (req, res) => cadastrarContaExterna(req, res, {
   message: "Cadastro de Groomer enviado com sucesso. Aguarde aprovação.",
 });
 
+// Resposta comum do login concluído (com ou sem segundo fator).
+const concluirLogin = async (req, res, usuario, { mfa = false } = {}) => {
+  usuario.ultimoLogin = new Date();
+  await measureStage(req, "query.login_atualizar", () => usuario.save());
+
+  const { token, sessaoId } = await measureStage(req, "auth.sessao_criar", () =>
+    iniciarSessao(usuario, req, { mfa })
+  );
+  await registrarEvento({ tipo: "login_sucesso", usuarioId: usuario._id, req, detalhes: { mfa, sessaoId } });
+  const pendencias = await avaliarPendencias(usuario);
+
+  return res.status(200).json({
+    message: "Login realizado com sucesso",
+    token,
+    usuario: {
+      id: usuario._id,
+      nomeResponsavel: usuario.nomeResponsavel,
+      email: usuario.email,
+      tipo: usuario.tipo,
+      permissoes: usuario.permissoes,
+      permissoesEfetivas: effectivePermissions(usuario),
+      tabelaPrecoId: usuario.tabelaPrecoId,
+      statusCadastro: usuario.statusCadastro,
+      emailVerificado: Boolean(usuario.emailVerificadoEm),
+      mfaAtivo: Boolean(usuario.mfa?.ativo),
+    },
+    pendencia: codigoPendencia(pendencias),
+  });
+};
+
 export const login = async (req, res) => {
   try {
     const { email, senha } = req.body;
@@ -165,17 +218,14 @@ export const login = async (req, res) => {
       })
     );
 
-    if (!usuario) {
-      return res.status(401).json({
-        message: "E-mail ou senha inválidos",
-      });
-    }
-
+    // Sempre executa a comparação (hash fictício quando a conta não existe),
+    // para que o tempo de resposta não revele quais e-mails estão cadastrados.
     const senhaCorreta = await measureStage(req, "cpu.bcrypt", () =>
-      bcrypt.compare(senha, usuario.senha)
+      compararSenhaTempoConstante(senha, usuario?.senha)
     );
 
-    if (!senhaCorreta) {
+    if (!usuario || !senhaCorreta) {
+      if (usuario) await registrarEvento({ tipo: "login_falha", usuarioId: usuario._id, req });
       return res.status(401).json({
         message: "E-mail ou senha inválidos",
       });
@@ -185,6 +235,10 @@ export const login = async (req, res) => {
       return res.status(403).json({
         message: "Usuário desativado",
       });
+    }
+
+    if (usuario.encerradaEm) {
+      return res.status(403).json({ message: "Usuário desativado" });
     }
 
     if (cadastroExternoBloqueiaAcesso(usuario)) {
@@ -200,28 +254,65 @@ export const login = async (req, res) => {
       });
     }
 
-    usuario.ultimoLogin = new Date();
-    await measureStage(req, "query.login_atualizar", () => usuario.save());
+    if (usuario.mfa?.ativo) {
+      return res.status(200).json({
+        mfaObrigatorio: true,
+        desafio: emitirDesafioMfa(usuario),
+        message: "Informe o código do aplicativo autenticador.",
+      });
+    }
 
-    const token = measureStageSync(req, "cpu.jwt_sign", () =>
-      gerarToken(usuario)
-    );
-
-    return res.status(200).json({
-      message: "Login realizado com sucesso",
-      token,
-      usuario: {
-        id: usuario._id,
-        nomeResponsavel: usuario.nomeResponsavel,
-        email: usuario.email,
-        tipo: usuario.tipo,
-        permissoes: usuario.permissoes,
-        permissoesEfetivas: effectivePermissions(usuario),
-        tabelaPrecoId: usuario.tabelaPrecoId,
-        statusCadastro: usuario.statusCadastro,
-      },
-    });
+    return await concluirLogin(req, res, usuario);
   } catch (error) {
+    return sendServerError(res);
+  }
+};
+
+// Segunda etapa do login para contas com 2FA (código TOTP ou de recuperação).
+export const loginSegundoFator = async (req, res) => {
+  try {
+    const desafio = lerDesafioMfa(req.body?.desafio);
+    if (!desafio) {
+      return res.status(401).json({ code: "DESAFIO_EXPIRADO", message: "A verificação expirou. Entre novamente." });
+    }
+
+    const tentativa = await consumirLimite(`mfa-login:${desafio.uid}`, { max: 5, janelaMs: 10 * 60 * 1000 });
+    if (!tentativa.permitido) {
+      res.setHeader("Retry-After", String(tentativa.retryAfterSegundos));
+      await registrarEvento({ tipo: "login_bloqueado", usuarioId: desafio.uid, req, detalhes: { etapa: "mfa" } });
+      return res.status(429).json({ message: "Muitas tentativas de verificação. Aguarde alguns minutos." });
+    }
+
+    const usuario = await carregarUsuarioComSegredos(desafio.uid);
+    if (
+      !usuario ||
+      !usuario.ativo ||
+      usuario.encerradaEm ||
+      cadastroExternoBloqueiaAcesso(usuario) ||
+      (usuario.tokenVersion ?? 0) !== desafio.tv ||
+      !usuario.mfa?.ativo
+    ) {
+      return res.status(401).json({ code: "DESAFIO_EXPIRADO", message: "A verificação expirou. Entre novamente." });
+    }
+
+    const resultado = await verificarSegundoFator(usuario, req.body?.codigo);
+    if (!resultado.ok) {
+      await registrarEvento({ tipo: "login_mfa_falha", usuarioId: usuario._id, req });
+      return res.status(401).json({ code: "MFA_INVALIDO", message: "Código inválido. Tente novamente." });
+    }
+
+    return await concluirLogin(req, res, usuario, { mfa: true });
+  } catch (error) {
+    return sendServerError(res);
+  }
+};
+
+export const logout = async (req, res) => {
+  try {
+    if (req.sessaoId) await revogarSessao(req.usuario._id, req.sessaoId, "logout");
+    await registrarEvento({ tipo: "logout", usuarioId: req.usuario._id, req });
+    return res.status(204).end();
+  } catch {
     return sendServerError(res);
   }
 };

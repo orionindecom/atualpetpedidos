@@ -13,6 +13,7 @@ export const PERMISSIONS = {
   logistica: 'Acessar logística', producao: 'Acessar produção',
   conferencia: 'Executar conferência', faturamento: 'Executar faturamento',
   aprovarPedidos: 'Aprovar pedidos', excluirPedidos: 'Excluir pedidos',
+  privacidade: 'Gerenciar privacidade e LGPD',
 };
 const vendedor = ['clientes', 'criarPedidos', 'editarPedidos', 'pedidosCarteira'];
 export const ROLE_PERMISSIONS = {
