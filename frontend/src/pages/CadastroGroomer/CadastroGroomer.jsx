@@ -14,6 +14,8 @@ import {
   validateGroomerRegistrationForm,
 } from "../../utils/registrationValidation";
 import styles from "../Cadastro/Cadastro.module.css";
+import SignupConsents from "../../components/SignupConsents/SignupConsents";
+import { aceitesCompletos, montarAceites } from "../../utils/signupConsents";
 
 const UFS = [
   "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT",
@@ -49,6 +51,9 @@ function CadastroGroomer() {
   const [errors, setErrors] = useState({});
   const [feedback, setFeedback] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [documentosLegais, setDocumentosLegais] = useState([]);
+  const [aceites, setAceites] = useState({});
+  const [erroAceites, setErroAceites] = useState("");
 
   const updateField = (event) => {
     const { name, value } = event.target;
@@ -82,11 +87,17 @@ function CadastroGroomer() {
       return;
     }
 
+    if (!aceitesCompletos(documentosLegais, aceites)) {
+      setErroAceites("Confirme os documentos para enviar o cadastro.");
+      return;
+    }
+    setErroAceites("");
+
     setSubmitting(true);
     setErrors({});
     setFeedback("");
     try {
-      await api.post("/auth/cadastro-groomer", form);
+      await api.post("/auth/cadastro-groomer", { ...form, aceites: montarAceites(documentosLegais, aceites) });
       await dialog.alert(GROOMER_REGISTRATION_SENT_DIALOG);
       navigate("/login");
     } catch (error) {
@@ -191,6 +202,8 @@ function CadastroGroomer() {
               </label>
             </fieldset>
             </div>
+
+            <SignupConsents marcados={aceites} onChange={(valor) => { setAceites(valor); setErroAceites(""); }} onDocumentos={setDocumentosLegais} erro={erroAceites} />
 
             <button type="submit" disabled={submitting}>
               {submitting ? "Enviando solicitação..." : "Enviar solicitação"}

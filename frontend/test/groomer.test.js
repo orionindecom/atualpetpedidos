@@ -59,7 +59,7 @@ test("rota pública Groomer é direta e envia ao endpoint próprio", () => {
   const page = readSource("../src/pages/CadastroGroomer/CadastroGroomer.jsx");
   const navbar = readSource("../src/components/Navbar/Navbar.jsx");
   assert.match(app, /path="\/cadastro-groomer" element=\{<CadastroGroomer \/>\}/);
-  assert.match(page, /api\.post\("\/auth\/cadastro-groomer", form\)/);
+  assert.match(page, /api\.post\("\/auth\/cadastro-groomer", \{ \.\.\.form, aceites: montarAceites\(/);
   assert.match(page, /CPF ou CNPJ/);
   assert.match(page, /WhatsApp \*/);
   assert.doesNotMatch(navbar, /cadastro-groomer/);

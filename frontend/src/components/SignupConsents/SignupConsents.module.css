@@ -1,0 +1,21 @@
+.grupo { margin: 0; padding: 0; border: 0; display: grid; gap: 10px; }
+.grupo legend { margin-bottom: 6px; font-size: 14px; font-weight: 700; color: #374151; }
+
+.item {
+  display: grid !important;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px !important;
+  align-items: start;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.item input { width: 18px; height: 18px; margin: 2px 0 0; padding: 0 !important; accent-color: var(--brand-primary-strong); }
+.item a { color: var(--brand-primary-ink); font-weight: 700; }
+
+.erro { color: var(--danger); font-size: 13px; font-weight: 700; }
+
+.aviso { margin: 0; color: #6b7280; font-size: 13px; line-height: 1.5; }
+.aviso a { color: var(--brand-primary-ink); font-weight: 700; }

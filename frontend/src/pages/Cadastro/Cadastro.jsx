@@ -17,6 +17,8 @@ import {
   validateRegistrationStep,
 } from "../../utils/registrationValidation";
 import styles from "./Cadastro.module.css";
+import SignupConsents from "../../components/SignupConsents/SignupConsents";
+import { aceitesCompletos, montarAceites } from "../../utils/signupConsents";
 
 const INITIAL_FORM = Object.freeze({
   nomeResponsavel: "",
@@ -52,6 +54,9 @@ function Cadastro() {
   const [feedback, setFeedback] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [currentStep, setCurrentStep] = useState(0);
+  const [documentosLegais, setDocumentosLegais] = useState([]);
+  const [aceites, setAceites] = useState({});
+  const [erroAceites, setErroAceites] = useState("");
 
   const alterar = (event) => {
     const { name, value } = event.target;
@@ -127,11 +132,17 @@ function Cadastro() {
       return;
     }
 
+    if (!aceitesCompletos(documentosLegais, aceites)) {
+      setErroAceites("Confirme os documentos para enviar o cadastro.");
+      return;
+    }
+    setErroAceites("");
+
     setSubmitting(true);
     setErrors({});
     setFeedback(null);
     try {
-      await api.post("/auth/cadastro", form);
+      await api.post("/auth/cadastro", { ...form, aceites: montarAceites(documentosLegais, aceites) });
       await dialog.alert(REGISTRATION_SENT_DIALOG);
       navigate("/login");
     } catch (error) {
@@ -381,6 +392,11 @@ function Cadastro() {
                 {fieldError("confirmarSenha")}
               </label>
             </fieldset>
+            </div>
+
+            {/* No celular, aparece junto da última etapa (mesma regra das seções). */}
+            <div className={styles.section} data-active={currentStep === REGISTRATION_STEPS.length - 1}>
+              <SignupConsents marcados={aceites} onChange={(valor) => { setAceites(valor); setErroAceites(""); }} onDocumentos={setDocumentosLegais} erro={erroAceites} />
             </div>
 
             <button className={styles.desktopSubmit} type="submit" disabled={submitting}>

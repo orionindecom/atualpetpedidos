@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import api from "../../api/axios";
 import { clearAuthSession, getAuthSession } from "../../utils/authSession";
+import { destinoDaPendencia } from "../../utils/pendencias";
 
 const roleHome = {
   admin: "/admin",
@@ -62,6 +63,12 @@ export function RoleRoute({ role, roles, children }) {
       try {
         const { data } = await api.get("/auth/me");
         localStorage.setItem("usuario", JSON.stringify({ ...currentSession.usuario, ...data.usuario }));
+        // Pendência validada no backend (aceite ou 2FA obrigatórios): leva à regularização.
+        const redirect = destinoDaPendencia(data.pendencia, location.pathname);
+        if (redirect) {
+          if (isActive) setValidation({ key: validationKey, isAllowed: true, redirect });
+          return;
+        }
         if (!canOpenRoute(data.usuario, location.pathname, allowedRolesKey.split(","))) {
           if (isActive) setValidation({ key: validationKey, isAllowed: false });
           return;
@@ -101,6 +108,10 @@ export function RoleRoute({ role, roles, children }) {
 
   if (!validation.isAllowed) {
     return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (validation.redirect) {
+    return <Navigate to={validation.redirect} replace />;
   }
 
   return children;

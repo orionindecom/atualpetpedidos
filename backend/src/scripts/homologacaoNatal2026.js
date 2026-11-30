@@ -291,6 +291,31 @@ if (process.env.HOMOLOG_OPERACIONAL !== "false") {
   });
 }
 
+// Segurança da conta e LGPD: e-mails ficam em memória (nada é enviado) e podem
+// ser lidos em http://127.0.0.1:5001 para homologar recuperação de senha,
+// confirmações e solicitações. A chave do 2FA é aleatória a cada execução.
+Object.assign(process.env, {
+  EMAIL_ENABLED: "true",
+  EMAIL_FROM: "Central Homologação <no-reply@homologacao.local>",
+  // Valor fictício só para a validação de configuração: o provedor em memória substitui a Resend.
+  RESEND_API_KEY: "re_homologacao_ficticia_sem_envio",
+  APP_PUBLIC_URL: "http://localhost:5173",
+  MFA_ENCRYPTION_KEY: process.env.HOMOLOG_MFA_KEY || (await import("node:crypto")).randomBytes(32).toString("base64"),
+});
+const { definirProvedorEmail } = await import("../services/email/emailService.js");
+const { criarProvedorMemoria } = await import("../services/email/provedores.js");
+const caixaHomologacao = criarProvedorMemoria();
+definirProvedorEmail(caixaHomologacao);
+const { createServer } = await import("node:http");
+createServer((req, res) => {
+  const escapar = (valor) => String(valor).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const itens = [...caixaHomologacao.mensagens].reverse().map((m) => (
+    `<article style="border:1px solid #ccc;margin:12px 0;padding:12px"><strong>${escapar(m.assunto)}</strong><br><small>Para: ${escapar(m.para)} · ${m.enviadoEm.toISOString()}</small><pre style="white-space:pre-wrap">${escapar(m.texto)}</pre></article>`
+  )).join("");
+  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(`<!doctype html><title>Caixa de homologação</title><body style="font-family:sans-serif;max-width:900px;margin:auto"><h1>E-mails de homologação (${caixaHomologacao.mensagens.length})</h1>${itens || "<p>Nenhum e-mail.</p>"}</body>`);
+}).listen(Number(process.env.HOMOLOG_EMAIL_PORT || 5001), "127.0.0.1");
+
 await import("../server.js");
 
 console.log([
@@ -302,6 +327,7 @@ console.log([
   `Pedido de R$ 12.000 aguardando aprovação: ${pedido.numeroPedido}`,
   "Contas fictícias: CONTAS_HOMOLOGACAO em src/scripts/homologacaoNatal2026.js",
   CLOUDINARY_REAL ? "Comprovantes: Cloudinary real, pasta atualpet/natal-2026-homologacao/comprovantes" : "Comprovantes: em memória",
+  `E-mails (em memória): http://127.0.0.1:${process.env.HOMOLOG_EMAIL_PORT || 5001}`,
   "",
 ].join("\n"));
 

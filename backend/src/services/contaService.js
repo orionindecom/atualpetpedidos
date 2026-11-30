@@ -97,10 +97,10 @@ export const exigirReautenticacao = async (usuarioId, { senha, codigo }) => {
   const usuario = await carregarUsuarioComSegredos(usuarioId);
   if (!usuario) throw erroConta(401, "Sessão expirada");
   const senhaOk = await compararSenhaTempoConstante(senha, usuario.senha);
-  if (!senhaOk) throw erroConta(401, "Senha atual incorreta.", "REAUTENTICACAO_FALHOU");
+  if (!senhaOk) throw erroConta(403, "Senha atual incorreta.", "REAUTENTICACAO_FALHOU");
   if (usuario.mfa?.ativo) {
     const segundo = await verificarSegundoFator(usuario, codigo);
-    if (!segundo.ok) throw erroConta(401, "Código de verificação inválido.", "MFA_INVALIDO");
+    if (!segundo.ok) throw erroConta(403, "Código de verificação inválido.", "MFA_INVALIDO");
   }
   return usuario;
 };

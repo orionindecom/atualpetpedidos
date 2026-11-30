@@ -265,7 +265,7 @@ test("alteração de senha: senha atual incorreta é recusada; correta revoga ou
   const sessaoB = await entrar(usuario);
   const nova = "minha nova frase segura 9";
   const errada = await http("POST", "/conta/senha", { token: sessaoA, body: { senhaAtual: "errada", novaSenha: nova, confirmacaoSenha: nova } });
-  assert.equal(errada.status, 401);
+  assert.equal(errada.status, 403);
   const certa = await http("POST", "/conta/senha", { token: sessaoA, body: { senhaAtual: SENHA, novaSenha: nova, confirmacaoSenha: nova } });
   assert.equal(certa.status, 200);
   assert.ok(certa.body.token);
@@ -333,7 +333,7 @@ test("alteração de e-mail: duplicado é recusado; conta comum confirma só pel
   const duplicado = await http("POST", "/conta/email", { token, body: { novoEmail: outro.email, senha: SENHA } });
   assert.equal(duplicado.status, 409);
   const semSenha = await http("POST", "/conta/email", { token, body: { novoEmail: "novo@teste.local", senha: "errada" } });
-  assert.equal(semSenha.status, 401);
+  assert.equal(semSenha.status, 403);
   const pedido = await http("POST", "/conta/email", { token, body: { novoEmail: "Novo@Teste.local", senha: SENHA } });
   assert.equal(pedido.status, 202);
   assert.equal(pedido.body.exigeConfirmacaoAntigo, false);
@@ -518,7 +518,7 @@ test("2FA: desativação exige senha e código; recuperação administrativa é 
   const usuario = await criarUsuario();
   const token = await entrar(usuario);
   const { segredo } = await ativarMfa(token);
-  assert.equal((await http("POST", "/conta/2fa/desativar", { token, body: { senha: SENHA, codigo: "111111" } })).status, 401);
+  assert.equal((await http("POST", "/conta/2fa/desativar", { token, body: { senha: SENHA, codigo: "111111" } })).status, 403);
   const admin = await criarAdmin();
   // Sem permissão `usuarios`, um gestor de privacidade não remove 2FA alheio.
   const comercial = await criarUsuario({ tipo: "comercial", permissoes: { privacidade: true } });
@@ -559,7 +559,7 @@ test("documentos: publicação imutável, hash e versões; públicos só após p
   assert.notEqual((await DocumentoLegal.findById(ids.termos_uso).lean()).conteudo, "fraude");
   const semSenha = await http("POST", "/admin/privacidade/documentos", { token: admin.token, body: { tipo: "termos_uso", versao: "9.0", conteudo: "x", origem: "manual" } });
   const publicarSemSenha = await http("POST", `/admin/privacidade/documentos/${semSenha.body.documento._id}/publicar`, { token: admin.token, body: { confirmacao: "PUBLICAR", senha: "errada" } });
-  assert.equal(publicarSemSenha.status, 401);
+  assert.equal(publicarSemSenha.status, 403);
 });
 
 test("documentos: minuta do repositório pode virar rascunho", async () => {
@@ -746,7 +746,7 @@ test("encerramento de conta: pedido com reautenticação, análise, bloqueios e 
   const titular = await criarUsuario({ telefone: "21999990000", cnpj: "11222333000181", razaoSocial: "Empresa Teste" });
   const token = await entrar(titular);
   assert.equal((await http("POST", "/conta/encerramento", { token, body: { senha: SENHA, confirmacao: "errado" } })).status, 400);
-  assert.equal((await http("POST", "/conta/encerramento", { token, body: { senha: "errada", confirmacao: "ENCERRAR MINHA CONTA" } })).status, 401);
+  assert.equal((await http("POST", "/conta/encerramento", { token, body: { senha: "errada", confirmacao: "ENCERRAR MINHA CONTA" } })).status, 403);
   const pedido = await http("POST", "/conta/encerramento", { token, body: { senha: SENHA, confirmacao: "ENCERRAR MINHA CONTA", motivo: "Não uso mais." } });
   assert.equal(pedido.status, 201);
   assert.equal(pedido.body.status, "em_analise");
