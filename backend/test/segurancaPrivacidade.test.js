@@ -848,9 +848,22 @@ test("perfil: usuário só altera campos permitidos (sem mass assignment)", asyn
 
 test("documentos: minuta com marcações [[PENDENTE]] não pode ser publicada", async () => {
   const admin = await criarAdmin();
-  const criado = await http("POST", "/admin/privacidade/documentos", { token: admin.token, body: { tipo: "termos_uso", versao: "0.9", origem: "minuta" } });
+  const criado = await http("POST", "/admin/privacidade/documentos", { token: admin.token, body: { tipo: "politica_privacidade", versao: "0.9", origem: "minuta" } });
   assert.equal(criado.status, 201);
   const publicar = await http("POST", `/admin/privacidade/documentos/${criado.body.documento._id}/publicar`, { token: admin.token, body: { senha: SENHA, confirmacao: "PUBLICAR" } });
   assert.equal(publicar.status, 409);
   assert.equal(publicar.body.code, "DOCUMENTO_COM_PENDENCIAS");
+});
+
+test("minutas oficiais: dados da empresa preenchidos e pendências jurídicas explícitas", async () => {
+  const { carregarMinuta } = await import("../src/services/documentoLegalService.js");
+  for (const tipo of ["termos_uso", "politica_privacidade", "politica_cookies", "aviso_privacidade_natal_2026"]) {
+    const texto = await carregarMinuta(tipo);
+    assert.match(texto, /41\.994\.699\/0001-30/, tipo);
+    assert.match(texto, /administrativo@orionpet\.com\.br/, tipo);
+    assert.equal(/encarregado:\s*[A-Z][a-z]+ [A-Z]/.test(texto), false, `${tipo}: não pode indicar encarregado não designado`);
+  }
+  // A Política e o Aviso da campanha seguem bloqueados até as confirmações pendentes.
+  assert.match(await carregarMinuta("politica_privacidade"), /\[\[PENDENTE: situação do encarregado/);
+  assert.match(await carregarMinuta("aviso_privacidade_natal_2026"), /\[\[PENDENTE: informar o link ou anexar o regulamento/);
 });

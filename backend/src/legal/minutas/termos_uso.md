@@ -1,97 +1,124 @@
 # Termos de Uso da Central Comercial Atual Pet
 
-> **Minuta para validação jurídica.** Os trechos marcados com `[[PENDENTE: ...]]` dependem de informações da empresa e impedem a publicação até serem preenchidos.
+> Versão 1.0 — minuta para aprovação jurídica. A data de vigência é definida na publicação.
 
 ## 1. Quem somos
 
-A Central Comercial Atual Pet ("Central") é a plataforma on-line de relacionamento comercial B2B da [[PENDENTE: RAZÃO SOCIAL]], inscrita no CNPJ sob o nº [[PENDENTE: CNPJ]], com sede em [[PENDENTE: ENDEREÇO COMPLETO]] ("Atual Pet").
+A Central Comercial Atual Pet ("Central") é a plataforma on-line de relacionamento comercial entre empresas mantida pela **ORION IND E COM DE COSMETICOS LTDA.**, inscrita no CNPJ sob o nº **41.994.699/0001-30**, com sede na Rua Hawai, nº 77, Jardim Margarida, Vargem Grande Paulista/SP, CEP 06739-064, Brasil, titular da marca **Atual Pet** ("Orion" ou "Atual Pet").
 
 A Central está disponível em https://centralatualpet.com.br.
 
-## 2. Aceitação destes Termos
+Canal oficial de atendimento, inclusive sobre estes Termos e sobre privacidade: **administrativo@orionpet.com.br**.
 
-2.1. Para usar a Central é necessário ler e aceitar estes Termos de Uso. O aceite é registrado com a data e a hora geradas pelo servidor, a versão e a assinatura digital (hash) do documento aceito.
+## 2. Aceitação
 
-2.2. A Política de Privacidade explica como os dados pessoais são tratados. A ciência da Política de Privacidade é registrada separadamente e não significa consentimento para finalidades que dependam de consentimento específico.
+2.1. O uso da Central depende da leitura e do aceite destes Termos. O aceite é registrado com data e hora do servidor, identificação da versão e código de integridade (hash) do documento.
 
-2.3. Quando estes Termos forem alterados de forma relevante, a nova versão será apresentada no acesso seguinte e, se necessário, será solicitado novo aceite. Versões anteriores ficam disponíveis para consulta.
+2.2. A Política de Privacidade explica como os dados pessoais são tratados. A ciência da Política é registrada separadamente e não equivale a consentimento para tratamentos que dependam de consentimento específico.
 
-## 3. Quem pode usar a Central
+2.3. Quem não concordar com estes Termos pode sair da conta e continua podendo consultar os documentos e usar o canal de privacidade.
 
-3.1. A Central é destinada exclusivamente a relações comerciais entre empresas e profissionais:
+## 3. Finalidade e natureza da Central
 
-- **Distribuidores** (clientes pessoa jurídica aprovados pela Atual Pet);
-- **Groomers** (profissionais aprovados para acesso a treinamentos e materiais);
-- **Equipe interna** da Atual Pet (administração, comercial, vendas, marketing e logística), conforme permissões atribuídas.
+3.1. A Central é uma ferramenta **B2B** (entre empresas) para:
 
-3.2. O cadastro de distribuidores e groomers depende de análise e aprovação da Atual Pet, que pode recusá-lo de forma justificada.
+- apresentar o catálogo de produtos Atual Pet e as tabelas de preços negociadas com cada cliente;
+- registrar, aprovar e acompanhar pedidos comerciais, inclusive separação, conferência, faturamento, envio, entrega ou retirada;
+- disponibilizar materiais de marketing e treinamentos;
+- operar campanhas promocionais, conforme regulamento próprio de cada campanha;
+- permitir a gestão da própria conta, da segurança do acesso e das solicitações de privacidade.
 
-3.3. O usuário declara ter poderes para representar a empresa vinculada à conta.
+3.2. A Central não é loja virtual aberta ao público e não realiza vendas a consumidores finais.
 
-## 4. Conta, senha e segurança
+## 4. Cadastro, aprovação e ativação
 
-4.1. A conta é pessoal e intransferível. O usuário é responsável por manter a senha em sigilo e por todas as ações realizadas com suas credenciais.
+4.1. Podem ter acesso: distribuidores (clientes pessoa jurídica), groomers (profissionais aprovados para conteúdos e treinamentos) e integrantes da equipe da Orion, conforme o perfil atribuído.
 
-4.2. Recomendamos ativar a autenticação em dois fatores. Para perfis com acesso privilegiado, a Atual Pet pode torná-la obrigatória.
+4.2. O cadastro de distribuidores e groomers é analisado pela Orion, que pode aprová-lo ou recusá-lo. O acesso só é liberado após a aprovação.
 
-4.3. O usuário deve comunicar imediatamente a Atual Pet sobre qualquer uso não autorizado da conta pelo canal [[PENDENTE: E-MAIL OU TELEFONE DE SUPORTE]].
+4.3. Quem realiza o cadastro declara que as informações são verdadeiras e que tem poderes para representar a empresa indicada, comprometendo-se a mantê-las atualizadas em **Minha conta** ou pelo canal de atendimento.
 
-4.4. A Atual Pet nunca solicita senhas por e-mail, telefone ou mensagem.
+## 5. Perfis e permissões
 
-## 5. Funcionalidades
+5.1. Cada usuário acessa apenas as funções do seu perfil (administração, comercial, vendas, marketing, logística, distribuidor ou groomer) e as permissões individualmente concedidas pela Orion.
 
-A Central permite, conforme o perfil e as permissões de cada usuário:
+5.2. Distribuidores veem somente as informações da própria empresa. Vendedores acessam apenas a carteira de clientes sob sua responsabilidade, salvo permissão diferente.
 
-- consultar catálogo e tabelas de preços negociadas;
-- registrar, acompanhar e aprovar pedidos;
-- acompanhar separação, conferência, faturamento, envio e entrega;
-- acessar materiais de marketing e treinamentos;
-- participar de campanhas promocionais, como o Natal Premiado Atual Pet 2026, conforme regulamento próprio;
-- gerenciar a própria conta, a segurança do acesso e as solicitações de privacidade.
+5.3. A Orion pode ajustar perfis e permissões por necessidade operacional ou de segurança; a alteração encerra as sessões abertas do usuário afetado.
 
-Preços, condições comerciais, prazos e disponibilidade de produtos seguem os contratos e as negociações vigentes entre a Atual Pet e cada cliente. A Central apenas registra e apresenta essas condições.
+## 6. Credenciais e segurança da conta
 
-## 6. Regras de uso
+6.1. A conta é pessoal e intransferível. O usuário deve manter a senha em sigilo, não compartilhá-la e usar senha exclusiva para a Central.
+
+6.2. A Central oferece recuperação de senha por e-mail, gerenciamento de sessões e autenticação em dois fatores. A Orion recomenda ativar a autenticação em dois fatores e pode torná-la obrigatória para perfis com acesso privilegiado, mediante aviso.
+
+6.3. A conta compartilhada da Logística usa identificação individual por PIN para cada operador; o PIN é pessoal e não deve ser compartilhado.
+
+6.4. O usuário deve comunicar imediatamente qualquer suspeita de uso indevido pelo canal administrativo@orionpet.com.br. A Orion nunca solicita senhas, códigos de verificação ou códigos de recuperação por e-mail, telefone ou mensagem.
+
+## 7. Catálogo, preços e condições comerciais
+
+7.1. O catálogo e os preços exibidos refletem as tabelas e condições comerciais negociadas entre a Orion e cada cliente, que prevalecem em caso de divergência.
+
+7.2. Imagens e descrições são ilustrativas; disponibilidade e prazos dependem do estoque e da operação logística.
+
+## 8. Pedidos
+
+8.1. Pedidos registrados na Central estão sujeitos à **aprovação** da Orion, que pode aprová-los, solicitar ajustes ou recusá-los de forma fundamentada.
+
+8.2. Após a aprovação, o pedido segue as etapas de separação, conferência, faturamento e envio ou retirada. Alterações em pedidos aprovados e eventuais faltas de produtos são informadas na própria Central.
+
+8.3. Faturamento, emissão de documentos fiscais, prazos de pagamento, frete e entrega seguem as condições comerciais acordadas e a legislação fiscal aplicável. A Central registra e informa essas etapas, mas não substitui os documentos fiscais.
+
+## 9. Informações confidenciais
+
+Tabelas de preços, condições comerciais, relatórios, materiais internos e informações de outros clientes são confidenciais e não podem ser divulgados, copiados ou revendidos sem autorização da Orion.
+
+## 10. Propriedade intelectual e materiais de marketing
+
+10.1. Marcas, logotipos, textos, imagens, vídeos, treinamentos, materiais de marketing e o software da Central pertencem à Orion ou a seus licenciantes.
+
+10.2. Os materiais de marketing podem ser usados apenas para divulgar produtos Atual Pet, sem alterações que prejudiquem a marca e nas condições informadas em cada material. A autorização pode ser revogada pela Orion.
+
+## 11. Uso indevido
 
 É proibido:
 
-- acessar contas, pedidos ou dados de outros distribuidores;
-- tentar contornar controles de acesso, limites de uso ou mecanismos de segurança;
+- acessar ou tentar acessar dados de outros clientes ou funções sem permissão;
+- contornar controles de acesso, limites de uso ou mecanismos de segurança;
 - usar robôs, scripts ou meios automatizados não autorizados;
-- inserir conteúdo ilícito, ofensivo, falso ou que viole direitos de terceiros;
-- cadastrar dados de terceiros sem fundamento legal, inclusive em formulários de campanhas;
-- copiar, revender ou divulgar tabelas de preços, materiais ou informações comerciais confidenciais sem autorização.
+- inserir informações falsas ou de terceiros sem fundamento legal, inclusive em formulários de campanhas;
+- inserir conteúdo ilícito ou que viole direitos de terceiros;
+- usar a Central para finalidade diferente das previstas nestes Termos.
 
-## 7. Propriedade intelectual
+## 12. Suspensão e encerramento
 
-Marcas, logotipos, materiais de marketing, treinamentos, textos e o software da Central pertencem à Atual Pet ou a seus licenciantes. O uso de materiais de marketing é permitido apenas para divulgação dos produtos Atual Pet, nas condições informadas em cada material.
+12.1. A Orion pode suspender ou desativar o acesso, de forma proporcional e motivada, em caso de violação destes Termos, suspeita de fraude ou de comprometimento da conta, encerramento da relação comercial ou determinação legal.
 
-## 8. Disponibilidade
+12.2. O usuário pode pedir o encerramento da própria conta em **Minha conta › Encerramento de conta**. O pedido é analisado porque pode haver pedidos em andamento ou obrigações comerciais e fiscais. Registros com obrigação legal ou contratual de guarda são conservados pelo prazo aplicável, conforme a Política de Privacidade.
 
-A Atual Pet busca manter a Central disponível continuamente, mas podem ocorrer interrupções para manutenção, atualizações ou por fatores fora do seu controle. Pedidos e comunicações urgentes podem ser tratados pelos canais comerciais habituais.
+12.3. O encerramento da conta individual não encerra, por si só, contratos comerciais firmados entre as empresas.
 
-## 9. Suspensão e encerramento
+## 13. Disponibilidade e manutenção
 
-9.1. A Atual Pet pode suspender ou desativar o acesso em caso de violação destes Termos, suspeita de fraude ou risco à segurança, encerramento da relação comercial ou determinação legal.
+A Orion busca manter a Central disponível continuamente, mas podem ocorrer interrupções para manutenção, atualizações de segurança ou por fatores fora do seu controle. Sempre que possível, manutenções programadas serão comunicadas com antecedência. Pedidos urgentes podem ser tratados pelos canais comerciais habituais.
 
-9.2. O usuário pode solicitar o encerramento da própria conta em **Minha conta › Encerramento de conta**. Por se tratar de operação comercial, o pedido passa por análise. Registros de pedidos, faturamento e outras informações com obrigação legal ou contratual de guarda são conservados pelo prazo aplicável, conforme a Política de Privacidade.
+## 14. Responsabilidades
 
-## 10. Responsabilidades
+14.1. A Orion responde pelos serviços da Central nos termos da legislação aplicável e adota medidas técnicas e administrativas razoáveis de segurança, sem garantia de funcionamento ininterrupto ou livre de falhas.
 
-[[PENDENTE: CLÁUSULA DE LIMITAÇÃO DE RESPONSABILIDADE — redação a definir pelo jurídico, considerando os contratos comerciais vigentes com os distribuidores.]]
+14.2. O usuário responde pela veracidade das informações que fornece, pela guarda das credenciais e pelo uso que fizer da Central e dos materiais disponibilizados.
 
-## 11. Privacidade
+14.3. Nenhuma disposição destes Termos afasta direitos que não possam ser renunciados por lei.
 
-O tratamento de dados pessoais segue a Lei nº 13.709/2018 (LGPD) e está descrito na Política de Privacidade. Os direitos do titular podem ser exercidos em **Minha conta › Privacidade** ou, sem conta, pela página pública de privacidade.
+## 15. Alterações destes Termos
 
-## 12. Comunicações
+Alterações relevantes geram nova versão, apresentada no acesso seguinte; quando necessário, será solicitado novo aceite. As versões anteriores permanecem disponíveis para consulta na Central.
 
-Comunicações operacionais e de segurança (por exemplo, recuperação de senha, confirmação de e-mail e alertas de acesso) são enviadas ao e-mail cadastrado e não podem ser desativadas enquanto a conta estiver ativa. A Central não envia mensagens publicitárias por esses canais.
+## 16. Legislação e foro
 
-## 13. Legislação e foro
+Estes Termos são regidos pelas leis da República Federativa do Brasil. Controvérsias serão submetidas ao foro competente segundo as regras de competência da legislação processual aplicável.
 
-Estes Termos são regidos pelas leis da República Federativa do Brasil. Fica eleito o foro da comarca de [[PENDENTE: COMARCA]], salvo disposição legal em contrário.
+## 17. Contato
 
-## 14. Contato
-
-Dúvidas sobre estes Termos: [[PENDENTE: CANAL DE ATENDIMENTO]].
+**administrativo@orionpet.com.br** — atendimento sobre estes Termos, a conta e a privacidade.
