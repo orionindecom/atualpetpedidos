@@ -1,5 +1,5 @@
 import dotenv from "dotenv";
-import bcrypt from "bcryptjs";
+import { gerarHashSenha } from "../utils/senhaHash.js";
 import Usuario from "../models/Usuario.js";
 import { connectDB } from "../config/db.js";
 import {
@@ -24,7 +24,7 @@ const resetAdminPassword = async () => {
 
     if (!isStrongEnoughPassword(adminPassword)) {
       console.error(
-        "ADMIN_PASSWORD deve possuir pelo menos 8 caracteres."
+        "ADMIN_PASSWORD deve possuir pelo menos 15 caracteres."
       );
       process.exit(1);
     }
@@ -41,7 +41,7 @@ const resetAdminPassword = async () => {
       process.exit(1);
     }
 
-    const senhaHash = await bcrypt.hash(adminPassword, 10);
+    const senhaHash = await gerarHashSenha(adminPassword, 10);
 
     admin.senha = senhaHash;
 

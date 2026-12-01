@@ -291,6 +291,76 @@ if (process.env.HOMOLOG_OPERACIONAL !== "false") {
   });
 }
 
+// Segurança da conta e LGPD: e-mails ficam em memória (nada é enviado) e podem
+// ser lidos em http://127.0.0.1:5001 para homologar recuperação de senha,
+// confirmações e solicitações. A chave do 2FA é aleatória a cada execução.
+Object.assign(process.env, {
+  EMAIL_ENABLED: "true",
+  EMAIL_FROM: "Central Homologação <no-reply@homologacao.local>",
+  // Valor fictício só para a validação de configuração: o provedor em memória substitui a Resend.
+  RESEND_API_KEY: "re_homologacao_ficticia_sem_envio",
+  APP_PUBLIC_URL: "http://localhost:5173",
+  MFA_ENCRYPTION_KEY: process.env.HOMOLOG_MFA_KEY || (await import("node:crypto")).randomBytes(32).toString("base64"),
+});
+const { definirProvedorEmail } = await import("../services/email/emailService.js");
+const { criarProvedorMemoria, criarProvedorResend } = await import("../services/email/provedores.js");
+const caixaHomologacao = criarProvedorMemoria();
+
+// HOMOLOG_EMAIL_REAL_PARA=<e-mail autorizado>: envia de verdade pela Resend SOMENTE
+// para esse endereço (chave lida do Secret Manager, nunca impressa) e mantém a
+// cópia local em http://127.0.0.1:5001. Cria a conta "Conta de teste real" com esse e-mail.
+const emailReal = String(process.env.HOMOLOG_EMAIL_REAL_PARA || "").trim().toLowerCase();
+if (emailReal) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailReal)) {
+    console.error("HOMOLOG_EMAIL_REAL_PARA inválido.");
+    process.exit(1);
+  }
+  const { spawnSync } = await import("node:child_process");
+  const conta = process.env.GCLOUD_ACCOUNT || "";
+  if (conta && !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(conta)) process.exit(1);
+  const leitura = spawnSync(process.platform === "win32" ? "gcloud.cmd" : "gcloud", [
+    "secrets", "versions", "access", "latest", "--secret=atualpet-resend-api-key", "--project=atualpet-b2b", ...(conta ? [`--account=${conta}`] : []),
+  ], { encoding: "utf8", shell: process.platform === "win32" });
+  const chave = leitura.status === 0 ? leitura.stdout.trim() : "";
+  if (!/^re_[A-Za-z0-9_]+$/.test(chave)) {
+    console.error("Não foi possível ler a chave da Resend no Secret Manager.");
+    process.exit(1);
+  }
+  const resend = criarProvedorResend(chave);
+  Object.assign(process.env, { EMAIL_FROM: "Central Atual Pet <no-reply@mail.centralatualpet.com.br>", RESEND_API_KEY: chave });
+  definirProvedorEmail({
+    nome: "resend+homologacao",
+    async enviar(mensagem) {
+      await caixaHomologacao.enviar(mensagem);
+      if (mensagem.para !== emailReal) return { id: "somente-local" };
+      return resend.enviar(mensagem);
+    },
+  });
+  const { gerarHashSenha } = await import("../utils/senhaHash.js");
+  await Usuario.create({
+    nomeResponsavel: "Conta de teste real",
+    email: emailReal,
+    senha: await gerarHashSenha(process.env.HOMOLOG_SENHA_TESTE_REAL || "conta de teste real da homologacao", 10),
+    tipo: "cliente",
+    statusCadastro: "aprovado",
+    ativo: true,
+    tabelaPrecoId: tabela._id,
+    razaoSocial: "Conta de Teste Real LTDA",
+    nomeFantasia: "Conta de Teste Real",
+  });
+} else {
+  definirProvedorEmail(caixaHomologacao);
+}
+const { createServer } = await import("node:http");
+createServer((req, res) => {
+  const escapar = (valor) => String(valor).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const itens = [...caixaHomologacao.mensagens].reverse().map((m) => (
+    `<article style="border:1px solid #ccc;margin:12px 0;padding:12px"><strong>${escapar(m.assunto)}</strong><br><small>Para: ${escapar(m.para)} · ${m.enviadoEm.toISOString()}</small><pre style="white-space:pre-wrap">${escapar(m.texto)}</pre></article>`
+  )).join("");
+  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(`<!doctype html><title>Caixa de homologação</title><body style="font-family:sans-serif;max-width:900px;margin:auto"><h1>E-mails de homologação (${caixaHomologacao.mensagens.length})</h1>${itens || "<p>Nenhum e-mail.</p>"}</body>`);
+}).listen(Number(process.env.HOMOLOG_EMAIL_PORT || 5001), "127.0.0.1");
+
 await import("../server.js");
 
 console.log([
@@ -302,6 +372,7 @@ console.log([
   `Pedido de R$ 12.000 aguardando aprovação: ${pedido.numeroPedido}`,
   "Contas fictícias: CONTAS_HOMOLOGACAO em src/scripts/homologacaoNatal2026.js",
   CLOUDINARY_REAL ? "Comprovantes: Cloudinary real, pasta atualpet/natal-2026-homologacao/comprovantes" : "Comprovantes: em memória",
+  `E-mails (em memória): http://127.0.0.1:${process.env.HOMOLOG_EMAIL_PORT || 5001}`,
   "",
 ].join("\n"));
 

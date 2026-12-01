@@ -37,8 +37,8 @@ test("formulário Groomer aplica obrigatórios, máscara compartilhada e documen
     ...groomer,
     email: "marina@example.com",
     cnpj: "",
-    senha: "senha-segura",
-    confirmarSenha: "senha-segura",
+    senha: "frase longa e segura de teste",
+    confirmarSenha: "frase longa e segura de teste",
   };
   assert.deepEqual(validateGroomerRegistrationForm(valid), {});
   assert.equal(formatRegistrationDocument("52998224725"), "529.982.247-25");
@@ -59,7 +59,7 @@ test("rota pública Groomer é direta e envia ao endpoint próprio", () => {
   const page = readSource("../src/pages/CadastroGroomer/CadastroGroomer.jsx");
   const navbar = readSource("../src/components/Navbar/Navbar.jsx");
   assert.match(app, /path="\/cadastro-groomer" element=\{<CadastroGroomer \/>\}/);
-  assert.match(page, /api\.post\("\/auth\/cadastro-groomer", form\)/);
+  assert.match(page, /api\.post\("\/auth\/cadastro-groomer", \{ \.\.\.form, aceites: montarAceites\(/);
   assert.match(page, /CPF ou CNPJ/);
   assert.match(page, /WhatsApp \*/);
   assert.doesNotMatch(navbar, /cadastro-groomer/);

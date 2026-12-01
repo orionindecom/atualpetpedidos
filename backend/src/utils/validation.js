@@ -30,8 +30,19 @@ export const isValidEmail = (email) => (
   email.length <= 254
 );
 
+// Tamanho da senha (NIST SP 800-63B-4: mínimo de 15 quando a senha é o único fator).
+// Conta caracteres Unicode, sem truncar; o teto em bytes protege contra entradas enormes.
+export const SENHA_MINIMO = 15;
+export const SENHA_MAXIMO = 128;
+export const SENHA_MAXIMO_BYTES = 1024;
+
+export const tamanhoSenha = (password) => [...String(password ?? "")].length;
+
 export const isStrongEnoughPassword = (password) => (
-  typeof password === "string" && password.length >= 8 && password.length <= 128
+  typeof password === "string" &&
+  tamanhoSenha(password) >= SENHA_MINIMO &&
+  tamanhoSenha(password) <= SENHA_MAXIMO &&
+  Buffer.byteLength(password, "utf8") <= SENHA_MAXIMO_BYTES
 );
 
 export const toPositiveNumber = (value) => {

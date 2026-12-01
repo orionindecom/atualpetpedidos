@@ -8,6 +8,7 @@ export const routePermissions = {
   '/treinamentos': ['treinamentos'], '/materiais-marketing': ['materiais'],
   '/necessidade-producao': ['producao'],
   '/logistica': ['logistica'], '/marketing': ['conteudo'],
+  '/admin/privacidade': ['privacidade'],
   '/admin/treinamentos': trainingTracking, '/admin/materiais-marketing': ['conteudo'], '/admin/banners': ['conteudo'],
 };
 export const canOpenRoute = (user, path, roles = []) => {

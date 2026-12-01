@@ -14,6 +14,9 @@ import {
   validateGroomerRegistrationForm,
 } from "../../utils/registrationValidation";
 import styles from "../Cadastro/Cadastro.module.css";
+import SignupConsents from "../../components/SignupConsents/SignupConsents";
+import { aceitesCompletos, montarAceites } from "../../utils/signupConsents";
+import { PASSWORD_MIN } from "../../utils/passwordPolicy";
 
 const UFS = [
   "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT",
@@ -49,6 +52,9 @@ function CadastroGroomer() {
   const [errors, setErrors] = useState({});
   const [feedback, setFeedback] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [documentosLegais, setDocumentosLegais] = useState([]);
+  const [aceites, setAceites] = useState({});
+  const [erroAceites, setErroAceites] = useState("");
 
   const updateField = (event) => {
     const { name, value } = event.target;
@@ -82,11 +88,17 @@ function CadastroGroomer() {
       return;
     }
 
+    if (!aceitesCompletos(documentosLegais, aceites)) {
+      setErroAceites("Confirme os documentos para enviar o cadastro.");
+      return;
+    }
+    setErroAceites("");
+
     setSubmitting(true);
     setErrors({});
     setFeedback("");
     try {
-      await api.post("/auth/cadastro-groomer", form);
+      await api.post("/auth/cadastro-groomer", { ...form, aceites: montarAceites(documentosLegais, aceites) });
       await dialog.alert(GROOMER_REGISTRATION_SENT_DIALOG);
       navigate("/login");
     } catch (error) {
@@ -182,15 +194,17 @@ function CadastroGroomer() {
             <fieldset className={styles.section}>
               <legend>Acesso</legend>
               <label>Senha *
-                <input name="senha" type="password" value={form.senha} onChange={updateField} minLength={8} maxLength={128} autoComplete="new-password" required {...fieldProps("senha")} />
+                <input name="senha" type="password" value={form.senha} onChange={updateField} minLength={PASSWORD_MIN} autoComplete="new-password" required {...fieldProps("senha")} />
                 {fieldError("senha")}
               </label>
               <label>Confirmar senha *
-                <input name="confirmarSenha" type="password" value={form.confirmarSenha} onChange={updateField} maxLength={128} autoComplete="new-password" required {...fieldProps("confirmarSenha")} />
+                <input name="confirmarSenha" type="password" value={form.confirmarSenha} onChange={updateField} autoComplete="new-password" required {...fieldProps("confirmarSenha")} />
                 {fieldError("confirmarSenha")}
               </label>
             </fieldset>
             </div>
+
+            <SignupConsents marcados={aceites} onChange={(valor) => { setAceites(valor); setErroAceites(""); }} onDocumentos={setDocumentosLegais} erro={erroAceites} />
 
             <button type="submit" disabled={submitting}>
               {submitting ? "Enviando solicitação..." : "Enviar solicitação"}

@@ -807,3 +807,12 @@
     scroll-behavior: auto !important;
   }
 }
+
+.avisoPrivacidade {
+  margin: 4px 0 0;
+  color: #5b6b7b;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.avisoPrivacidade a { color: inherit; font-weight: 700; text-decoration: underline; }

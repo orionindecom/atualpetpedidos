@@ -1,3 +1,5 @@
+import { validarConfigSeguranca } from "./seguranca.js";
+
 const localDevelopmentOrigins = [
   "http://localhost:5173",
   "http://127.0.0.1:5173",
@@ -93,6 +95,8 @@ export const validateEnv = () => {
   ) {
     missing.push("CORS_ORIGIN ou FRONTEND_URL");
   }
+
+  missing.push(...validarConfigSeguranca());
 
   if (missing.length > 0) {
     throw new Error(

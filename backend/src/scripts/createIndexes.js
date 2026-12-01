@@ -44,11 +44,26 @@ const run = async () => {
     import("../models/NatalSubstituicaoCompra.js"),
   ]);
   const { NatalExportacao } = await import("../models/NatalCampanhaEstado.js");
+  const seguranca = await import("../models/seguranca.js");
+  const privacidade = await import("../models/privacidade.js");
 
   // INDEX_MODELS=Pedido limita a execução aos modelos indicados (ex.: publicar só
   // os índices de pedidos sem criar, ao mesmo tempo, índices pendentes de outras coleções).
   const somente = (process.env.INDEX_MODELS || "").split(",").map((nome) => nome.trim()).filter(Boolean);
-  const todos = [...models.map((module) => module.default), NatalExportacao];
+  const todos = [
+    ...models.map((module) => module.default),
+    NatalExportacao,
+    seguranca.Sessao,
+    seguranca.TokenSeguranca,
+    seguranca.ContadorUso,
+    seguranca.EmailEnvio,
+    seguranca.EventoSeguranca,
+    privacidade.DocumentoLegal,
+    privacidade.AceiteDocumento,
+    privacidade.Consentimento,
+    privacidade.SolicitacaoTitular,
+    privacidade.BloqueioRetencao,
+  ];
   const desconhecidos = somente.filter((nome) => !todos.some((model) => model.modelName === nome));
   if (desconhecidos.length > 0) throw new Error(`Modelos desconhecidos em INDEX_MODELS: ${desconhecidos.join(", ")}`);
 

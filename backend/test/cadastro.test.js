@@ -15,8 +15,8 @@ import {
 const validPayload = () => ({
   nomeResponsavel: "Ana Lima",
   email: " ANA@EXAMPLE.COM ",
-  senha: "senha-segura",
-  confirmarSenha: "senha-segura",
+  senha: "frase longa e segura de teste",
+  confirmarSenha: "frase longa e segura de teste",
   razaoSocial: " Pet Comércio Ltda ",
   nomeFantasia: " Pet Centro ",
   cnpj: "11.222.333/0001-81",
@@ -46,7 +46,7 @@ test("campos obrigatórios vazios retornam mensagens específicas e simultâneas
   assert.equal(result.valid, false);
   assert.match(result.errors.nomeResponsavel, /responsável/);
   assert.match(result.errors.email, /e-mail válido/);
-  assert.match(result.errors.senha, /pelo menos 8/);
+  assert.match(result.errors.senha, /pelo menos 15/);
   assert.equal(Object.keys(result.errors).length >= 3, true);
 });
 
@@ -63,7 +63,7 @@ test("e-mail, CNPJ, telefone e senha inválidos preservam o motivo por campo", (
   assert.match(result.errors.email, /e-mail válido/);
   assert.match(result.errors.cnpj, /CNPJ.*inválido/);
   assert.match(result.errors.telefone, /telefone válido/);
-  assert.match(result.errors.senha, /8 caracteres/);
+  assert.match(result.errors.senha, /15 caracteres/);
 });
 
 test("confirmação diferente da senha é identificada sem persistência", () => {
@@ -223,7 +223,7 @@ test("cadastro válido cria cliente normalizado e mantém o fluxo de sucesso", a
   assert.equal(created.email, "ana@example.com");
   assert.equal(created.cnpj, "11222333000181");
   assert.equal(created.telefone, "1133334444");
-  assert.notEqual(created.senha, "senha-segura");
+  assert.notEqual(created.senha, "frase longa e segura de teste");
   assert.equal(Object.hasOwn(created, "confirmarSenha"), false);
   assert.equal(response.body.usuario.statusCadastro, "pendente");
 });

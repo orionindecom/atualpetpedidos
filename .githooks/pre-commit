@@ -1,0 +1,11 @@
+#!/bin/sh
+# Bloqueia commits com segredos. Ativar uma vez por clone:
+#   git config core.hooksPath .githooks
+set -e
+ROOT="$(git rev-parse --show-toplevel)"
+
+node "$ROOT/scripts/verificar-segredos.mjs"
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git "$ROOT" --pre-commit --staged --config "$ROOT/.gitleaks.toml" --redact --no-banner
+fi

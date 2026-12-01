@@ -22,8 +22,8 @@ const readSource = (relativePath) => (
 const validForm = () => ({
   nomeResponsavel: "Ana Lima",
   email: "ana@example.com",
-  senha: "senha-segura",
-  confirmarSenha: "senha-segura",
+  senha: "frase longa e segura de teste",
+  confirmarSenha: "frase longa e segura de teste",
   razaoSocial: "Pet Comércio Ltda",
   nomeFantasia: "Pet Centro",
   cnpj: "11.222.333/0001-81",
@@ -77,7 +77,7 @@ test("senha curta informa o mínimo exigido", () => {
     senha: "123",
     confirmarSenha: "123",
   });
-  assert.match(errors.senha, /pelo menos 8 caracteres/);
+  assert.match(errors.senha, /pelo menos 15 caracteres/);
 });
 
 test("confirmação de senha diferente apresenta erro específico", () => {
@@ -190,7 +190,8 @@ test("erro mantém formulário, associa resposta da API e oferece fallback amig�
 
 test("cadastro válido continua usando o endpoint e fluxo de sucesso existentes", () => {
   const page = readSource("../src/pages/Cadastro/Cadastro.jsx");
-  assert.match(page, /await api\.post\("\/auth\/cadastro", form\)/);
+  // Mesmo endpoint e formulário completo, acrescido das manifestações sobre os documentos legais.
+  assert.match(page, /await api\.post\("\/auth\/cadastro", \{ \.\.\.form, aceites: montarAceites\(/);
   assert.match(page, /await dialog\.alert\(REGISTRATION_SENT_DIALOG\);\s*navigate\("\/login"\)/);
   assert.doesNotMatch(page, /window\.alert/);
   assert.match(page, /navigate\("\/login"\)/);

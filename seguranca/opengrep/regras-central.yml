@@ -1,0 +1,94 @@
+# Regras próprias do OpenGrep para a Central Comercial (Node/Express/Mongoose/JWT/React).
+# Complementam as regras abertas de opengrep-rules (javascript/express, jsonwebtoken, lang, react).
+rules:
+  - id: mongoose-filtro-direto-da-requisicao
+    message: Objeto vindo da requisição usado diretamente como filtro do MongoDB (NoSQL injection). Construa o filtro campo a campo, com tipos validados.
+    severity: ERROR
+    languages: [javascript]
+    patterns:
+      - pattern-either:
+          - pattern: $M.$F(req.body, ...)
+          - pattern: $M.$F(req.query, ...)
+          - pattern: $M.$F(req.params, ...)
+          - pattern: $M.$F({..., ...req.body, ...}, ...)
+          - pattern: $M.$F({..., ...req.query, ...}, ...)
+      - metavariable-regex:
+          metavariable: $F
+          regex: ^(find|findOne|findOneAndUpdate|findOneAndDelete|updateOne|updateMany|deleteOne|deleteMany|countDocuments|exists|aggregate|where)$
+
+  - id: mongoose-update-com-corpo-inteiro
+    message: Atualização com o corpo inteiro da requisição (mass assignment). Use lista de campos permitidos.
+    severity: ERROR
+    languages: [javascript]
+    pattern-either:
+      - pattern: $M.$F($Q, req.body, ...)
+      - pattern: '$M.$F($Q, { $set: req.body }, ...)'
+      - pattern: Object.assign($DOC, req.body)
+      - pattern: new $M(req.body)
+      - pattern: $M.create(req.body)
+
+  - id: mongo-where-ou-function
+    message: Operador $where/$function executa JavaScript no banco.
+    severity: ERROR
+    languages: [javascript]
+    pattern-either:
+      - pattern: '{ $where: $X }'
+      - pattern: '{ $function: $X }'
+
+  - id: regex-com-entrada-sem-escape
+    message: RegExp construída com entrada do usuário sem escape (ReDoS / consulta inesperada).
+    severity: WARNING
+    languages: [javascript]
+    patterns:
+      - pattern: new RegExp($X, ...)
+      - pattern-not: new RegExp("...", ...)
+      - pattern-not: new RegExp($ESC(...), ...)
+      - pattern-not: new RegExp($S.replace(...), ...)
+
+  - id: jwt-verify-sem-algoritmo
+    message: jwt.verify sem lista explícita de algoritmos.
+    severity: ERROR
+    languages: [javascript]
+    patterns:
+      - pattern: jwt.verify($T, $K)
+      - pattern-not: 'jwt.verify($T, $K, {..., algorithms: $A, ...})'
+
+  - id: jwt-decode-para-autorizar
+    message: jwt.decode não valida assinatura; não use o resultado para autorização.
+    severity: WARNING
+    languages: [javascript]
+    pattern: jwt.decode(...)
+
+  - id: log-de-segredo
+    message: Possível registro de segredo, senha ou token em log.
+    severity: WARNING
+    languages: [javascript]
+    patterns:
+      - pattern-either:
+          - pattern: console.$L(..., $X, ...)
+      - metavariable-regex:
+          metavariable: $X
+          regex: (?i).*(senha|password|token|secret|segredo|apikey|api_key|codigo).*
+
+  - id: react-html-perigoso
+    message: dangerouslySetInnerHTML pode permitir XSS.
+    severity: WARNING
+    languages: [javascript]
+    pattern: <$E dangerouslySetInnerHTML={...} />
+
+  - id: redirecionamento-com-entrada
+    message: Redirecionamento usando valor da requisição (open redirect).
+    severity: ERROR
+    languages: [javascript]
+    pattern-either:
+      - pattern: res.redirect(req.$P.$X)
+      - pattern: res.redirect(req.$P[$X])
+
+  - id: url-de-link-a-partir-do-host
+    message: Link montado a partir do cabeçalho Host (host header injection). Use APP_PUBLIC_URL.
+    severity: ERROR
+    languages: [javascript]
+    pattern-either:
+      - pattern: req.headers.host
+      - pattern: req.get("host")
+      - pattern: req.hostname

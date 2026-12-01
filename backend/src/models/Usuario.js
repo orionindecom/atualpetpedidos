@@ -120,6 +120,62 @@ const usuarioSchema = new mongoose.Schema(
             type: Number,
             default: 0,
         },
+
+        ultimoLogin: {
+            type: Date,
+        },
+
+        // Verificação de e-mail: contas antigas permanecem sem data (sem evidência).
+        emailVerificadoEm: {
+            type: Date,
+            default: null,
+        },
+
+        senhaAlteradaEm: {
+            type: Date,
+        },
+
+        // Alteração de e-mail aguardando confirmações (o e-mail atual só muda ao final).
+        alteracaoEmail: {
+            type: new mongoose.Schema({
+                novoEmail: { type: String, lowercase: true, trim: true },
+                solicitadaEm: Date,
+                expiraEm: Date,
+                exigeConfirmacaoAntigo: Boolean,
+                novoConfirmadoEm: Date,
+                antigoConfirmadoEm: Date,
+            }, { _id: false }),
+            default: undefined,
+        },
+
+        // Autenticação em dois fatores (TOTP). Segredos cifrados e fora das consultas padrão.
+        mfa: {
+            ativo: { type: Boolean, default: false },
+            segredoCifrado: { type: String, select: false },
+            segredoPendenteCifrado: { type: String, select: false },
+            pendenteCriadoEm: { type: Date, select: false },
+            ultimoPasso: { type: Number, select: false },
+            codigosRecuperacao: { type: [String], select: false, default: undefined },
+            ativadoEm: Date,
+            codigosGeradosEm: Date,
+        },
+
+        // Resumo do último aceite/ciência por tipo de documento (fonte: AceiteDocumento).
+        aceitesVigentes: {
+            type: mongoose.Schema.Types.Mixed,
+            default: undefined,
+        },
+
+        // Encerramento efetivo da conta (dados elegíveis anonimizados).
+        encerradaEm: {
+            type: Date,
+            default: null,
+        },
+
+        // Anonimização pela política de retenção (sem pedido do titular).
+        anonimizadoEm: {
+            type: Date,
+        },
     },
     {
         timestamps: true,

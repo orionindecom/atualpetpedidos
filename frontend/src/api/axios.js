@@ -39,6 +39,21 @@ api.interceptors.response.use(
       pauseAutomaticRefresh(error.response.headers?.["retry-after"]);
     }
 
+    // Pendências validadas no backend (aceite obrigatório, 2FA obrigatório,
+    // e-mail não verificado): leva o usuário à tela que regulariza a conta.
+    const pendencia = error.response?.status === 403 ? error.response.data?.code : null;
+    const destinoPendencia = {
+      ACEITE_PENDENTE: "/atualizacao-termos",
+      MFA_OBRIGATORIO: "/minha-conta?aba=seguranca",
+      EMAIL_NAO_VERIFICADO: "/minha-conta",
+    }[pendencia];
+    if (destinoPendencia) {
+      if (!window.location.pathname.startsWith(destinoPendencia.split("?")[0])) {
+        window.location.assign(destinoPendencia);
+      }
+      return Promise.reject(error);
+    }
+
     if (error.response?.status === 401 ||
       (error.response?.status === 403 && error.config?.url === '/auth/me')) {
       clearAuthSession();

@@ -2,6 +2,9 @@ import {
   isNonEmptyString,
   isStrongEnoughPassword,
   isValidEmail,
+  SENHA_MAXIMO,
+  SENHA_MINIMO,
+  tamanhoSenha,
 } from "./validation.js";
 
 export const normalizeDigits = (value) => String(value ?? "").replace(/\D/g, "");
@@ -139,9 +142,9 @@ export const validateCadastroPayload = (source) => {
   }
 
   if (!isStrongEnoughPassword(source.senha)) {
-    errors.senha = typeof source.senha === "string" && source.senha.length > 128
-      ? "A senha deve ter no máximo 128 caracteres."
-      : "A senha deve ter pelo menos 8 caracteres.";
+    errors.senha = typeof source.senha === "string" && tamanhoSenha(source.senha) > SENHA_MAXIMO
+      ? `A senha deve ter no máximo ${SENHA_MAXIMO} caracteres.`
+      : `A senha deve ter pelo menos ${SENHA_MINIMO} caracteres. Uma frase com várias palavras é fácil de lembrar.`;
   } else {
     data.senha = source.senha;
   }

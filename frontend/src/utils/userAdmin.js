@@ -1,3 +1,4 @@
+import { PASSWORD_MAX, PASSWORD_MIN, passwordLengthError } from "./passwordPolicy.js";
 // Estado local do formulário de usuários. Nada aqui chama a API: seleções
 // alteram somente o rascunho, que é enviado apenas ao salvar.
 import { PERMISSIONS, resolvePermission } from "./permissionPolicy.js";
@@ -124,8 +125,8 @@ export function validateUserForm(form) {
   else if (form.nomeResponsavel.trim().length > 120) errors.nomeResponsavel = "Use até 120 caracteres.";
   if (!EMAIL_PATTERN.test(form.email.trim())) errors.email = "Informe um e-mail válido.";
   if (isNew && !form.senha) errors.senha = "Defina uma senha inicial.";
-  else if (form.senha && (form.senha.length < 8 || form.senha.length > 128)) {
-    errors.senha = "A senha precisa ter entre 8 e 128 caracteres.";
+  else if (form.senha && passwordLengthError(form.senha)) {
+    errors.senha = `A senha precisa ter entre ${PASSWORD_MIN} e ${PASSWORD_MAX} caracteres.`;
   }
   return errors;
 }

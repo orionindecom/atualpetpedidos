@@ -1,4 +1,4 @@
-import bcrypt from "bcryptjs";
+import { gerarHashSenha } from "../utils/senhaHash.js";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
 import { connectDB } from "../config/db.js";
@@ -23,7 +23,7 @@ const run = async () => {
 
   if (!isValidEmail(email) || !isStrongEnoughPassword(password)) {
     throw new Error(
-      "Defina MARKETING_EMAIL válido e MARKETING_PASSWORD com pelo menos 8 caracteres."
+      "Defina MARKETING_EMAIL válido e MARKETING_PASSWORD com pelo menos 15 caracteres."
     );
   }
 
@@ -41,7 +41,7 @@ const run = async () => {
   await Usuario.create({
     nomeResponsavel: name,
     email,
-    senha: await bcrypt.hash(password, 10),
+    senha: await gerarHashSenha(password, 10),
     tipo: "marketing",
     ativo: true,
     statusCadastro: "aprovado",

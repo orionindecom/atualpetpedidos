@@ -1,3 +1,4 @@
+import { PASSWORD_MIN } from "../../utils/passwordPolicy";
 import { useEffect, useMemo, useRef, useState } from "react";
 import api from "../../api/axios";
 import ClientDetailModal from "../../components/ClientDetails/ClientDetailModal";
@@ -310,10 +311,10 @@ function AdminClientes() {
       label: "Nova senha",
       type: "password",
       autoComplete: "new-password",
-      minLength: 8,
-      maxLength: 128,
+      // Sem maxLength no campo: colar uma senha longa não pode truncá-la em silêncio.
+      minLength: PASSWORD_MIN,
       requiredMessage: "Informe a nova senha.",
-      help: "Mínimo de 8 caracteres. Compartilhe a senha por um canal seguro.",
+      help: `Mínimo de ${PASSWORD_MIN} caracteres. Prefira que o cliente use "Esqueci minha senha"; se definir aqui, compartilhe por um canal seguro.`,
     },
     confirmLabel: "Redefinir senha",
     busyLabel: "Redefinindo...",

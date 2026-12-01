@@ -1,3 +1,6 @@
+// Respostas com dados de conta, credenciais ou privacidade nunca são armazenadas em cache.
+const ROTAS_SEM_CACHE = /^\/api\/(auth|conta|admin\/privacidade|public\/privacidade)(\/|$)/;
+
 const blockedKeys = new Set(["__proto__", "prototype", "constructor"]);
 
 const sanitizeValue = (value) => {
@@ -29,6 +32,11 @@ export const securityHeaders = (req, res, next) => {
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
   res.setHeader("Cross-Origin-Resource-Policy", "same-site");
+  // A API só devolve JSON/arquivos: nenhum conteúdo ativo deve ser executado.
+  res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  if (ROTAS_SEM_CACHE.test(req.path || "")) {
+    res.setHeader("Cache-Control", "no-store");
+  }
 
   if (process.env.NODE_ENV === "production") {
     res.setHeader(

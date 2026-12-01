@@ -2,6 +2,7 @@ import { canOpenRoute, hasGlobalScope } from "../../utils/permissions";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import NavSections from "./NavSections";
+import api from "../../api/axios";
 import {
   buildSections,
   EXACT_ROUTES,
@@ -42,6 +43,7 @@ const adminLinks = [
   { to: "/admin/banners", label: "Banners", group: "Conteúdo" },
   { to: "/admin/treinamentos", label: "Treinamentos", group: "Conteúdo" },
   { to: "/natal-2026/gestao", label: "Natal Premiado 2026", group: "Campanhas" },
+  { to: "/admin/privacidade", label: "Privacidade e LGPD", group: "Governança" },
 ];
 
 // Vendedor e Comercial compartilham o menu; cada item aparece conforme as permissões efetivas.
@@ -64,7 +66,11 @@ const permissionLinks = [
   { to: "/treinamentos", label: "Treinamentos", group: "Conteúdo" },
   { to: "/admin/treinamentos", label: "Acompanhamento", group: "Conteúdo", skip: ["marketing"] },
   { to: "/materiais-marketing", label: "Materiais", group: "Conteúdo" },
+  { to: "/admin/privacidade", label: "Privacidade e LGPD", group: "Governança" },
 ];
+
+// Disponível para todos os perfis autenticados.
+const contaLinks = [{ to: "/minha-conta", label: "Minha conta", group: "Conta" }];
 
 const marketingLinks = [
   { to: "/marketing", label: "Dashboard", group: "Visão geral" },
@@ -135,7 +141,7 @@ function Navbar() {
             ? groomerLinks
             : clienteLinks;
   const extraLinks = isAdmin ? [] : permissionLinks.filter((link) => !link.skip?.includes(usuario?.tipo));
-  const links = groupLinks([...baseLinks, ...extraLinks]
+  const links = groupLinks([...baseLinks, ...extraLinks, ...contaLinks]
     // Itens com "roles" ficam restritos a esses perfis (ex.: campanha só para o Comercial).
     .filter((link) => !link.roles || link.roles.includes(usuario?.tipo))
     .filter((link, index, all) => all.findIndex((item) => item.to === link.to) === index && canOpenRoute(usuario, link.to, [usuario?.tipo]))
@@ -214,7 +220,9 @@ function Navbar() {
     };
   }, [menuAberto]);
 
-  const sair = () => {
+  const sair = async () => {
+    // Encerra a sessão também no servidor: o token deixa de valer imediatamente.
+    try { await api.post("/auth/logout"); } catch { /* sessão já expirada */ }
     localStorage.removeItem("token");
     localStorage.removeItem("usuario");
     navigate("/login");

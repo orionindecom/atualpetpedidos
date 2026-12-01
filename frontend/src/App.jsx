@@ -38,6 +38,16 @@ import {
   RoleRoute,
 } from "./components/RouteGuards/RouteGuards";
 import { registrarBloqueioRodaInputsNumericos } from "./utils/numberInputWheel";
+import EsqueciSenha from "./pages/RecuperacaoSenha/EsqueciSenha";
+import RedefinirSenha from "./pages/RecuperacaoSenha/RedefinirSenha";
+import ConfirmarEmail from "./pages/RecuperacaoSenha/ConfirmarEmail";
+import DocumentoLegalPage from "./pages/Legal/DocumentoLegalPage";
+import PrivacidadePublica from "./pages/Legal/PrivacidadePublica";
+import ConfirmarSolicitacao from "./pages/Legal/ConfirmarSolicitacao";
+import AtualizacaoTermos from "./pages/AtualizacaoTermos/AtualizacaoTermos";
+import MinhaConta from "./pages/MinhaConta/MinhaConta";
+import AdminPrivacidade from "./pages/AdminPrivacidade/AdminPrivacidade";
+import PrivacyNotice from "./components/PrivacyNotice/PrivacyNotice";
 
 function App() {
   useEffect(() => registrarBloqueioRodaInputsNumericos(), []);
@@ -268,6 +278,36 @@ function App() {
             </RoleRoute>
           )}
         />
+        {/* Segurança da conta, privacidade e documentos legais. */}
+        <Route path="/esqueci-senha" element={<EsqueciSenha />} />
+        <Route path="/redefinir-senha" element={<RedefinirSenha />} />
+        <Route path="/confirmar-email" element={<ConfirmarEmail />} />
+        <Route path="/termos-de-uso" element={<DocumentoLegalPage tipo="termos_uso" caminho="/termos-de-uso" />} />
+        <Route path="/termos-de-uso/versoes/:versao" element={<DocumentoLegalPage tipo="termos_uso" caminho="/termos-de-uso" />} />
+        <Route path="/politica-de-privacidade" element={<DocumentoLegalPage tipo="politica_privacidade" caminho="/politica-de-privacidade" />} />
+        <Route path="/politica-de-privacidade/versoes/:versao" element={<DocumentoLegalPage tipo="politica_privacidade" caminho="/politica-de-privacidade" />} />
+        <Route path="/politica-de-cookies" element={<DocumentoLegalPage tipo="politica_cookies" caminho="/politica-de-cookies" />} />
+        <Route path="/politica-de-cookies/versoes/:versao" element={<DocumentoLegalPage tipo="politica_cookies" caminho="/politica-de-cookies" />} />
+        <Route path="/natal-2026/aviso-de-privacidade" element={<DocumentoLegalPage tipo="aviso_privacidade_natal_2026" caminho="/natal-2026/aviso-de-privacidade" />} />
+        <Route path="/privacidade" element={<PrivacidadePublica />} />
+        <Route path="/privacidade/confirmar-solicitacao" element={<ConfirmarSolicitacao />} />
+        <Route path="/atualizacao-termos" element={<AtualizacaoTermos />} />
+        <Route
+          path="/minha-conta"
+          element={(
+            <RoleRoute roles={["admin", "comercial", "vendedor", "marketing", "logistica", "cliente", "groomer"]}>
+              <MinhaConta />
+            </RoleRoute>
+          )}
+        />
+        <Route
+          path="/admin/privacidade"
+          element={(
+            <RoleRoute roles={["admin", "comercial", "vendedor", "marketing", "logistica"]}>
+              <AdminPrivacidade />
+            </RoleRoute>
+          )}
+        />
         {/* Natal Premiado 2026: formulário público (sem login) e painéis internos. */}
         <Route path="/natal-2026/participar/:codigo" element={<NatalParticipar />} />
         <Route
@@ -288,6 +328,7 @@ function App() {
         />
         <Route path="*" element={<NotFoundRoute />} />
       </Routes>
+      <PrivacyNotice />
     </BrowserRouter>
   );
 }

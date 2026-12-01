@@ -20,3 +20,42 @@
   place-items: center;
   text-align: center;
 }
+
+.consentGate {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  padding: clamp(16px, 4vw, 32px);
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  border-radius: var(--radius-large);
+  background: #17211f;
+  color: var(--text-on-dark);
+}
+
+.consentGate strong { font-family: var(--font-display); font-size: 18px; }
+.consentGate p { margin: 0; max-width: 560px; font-size: 14px; line-height: 1.55; color: #d6e2df; }
+.consentGate a { color: #9fe0dc; font-weight: 700; }
+
+.consentActions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+
+.consentActions button {
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid #9fe0dc;
+  border-radius: var(--radius-medium);
+  background: transparent;
+  color: var(--text-on-dark);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.consentActions button:first-child { background: var(--brand-primary); border-color: var(--brand-primary); color: var(--text-on-brand); }
+.consentActions button:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
+
+@media (max-width: 560px) {
+  .consentGate { aspect-ratio: auto; min-height: 220px; }
+  .consentActions button { width: 100%; }
+}

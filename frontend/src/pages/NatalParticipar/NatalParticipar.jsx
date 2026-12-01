@@ -625,6 +625,14 @@ function NatalParticipar() {
               {erros.aceiteTermos && <small id="natal-aceiteTermos-erro" className={styles.erroCampo} role="alert">{erros.aceiteTermos}</small>}
             </div>
 
+            {/* Aviso de privacidade (transparência). Não altera regras nem a declaração acima. */}
+            <p className={styles.avisoPrivacidade}>
+              Os dados do pet shop e o comprovante são tratados pela Atual Pet para validar a participação, emitir os cupons, realizar o sorteio e prevenir fraudes.
+              Detalhes, responsáveis e como exercer seus direitos no{" "}
+              <a href="/natal-2026/aviso-de-privacidade" target="_blank" rel="noopener noreferrer">Aviso de Privacidade da campanha</a>
+              {" "}e em <a href="/privacidade" target="_blank" rel="noopener noreferrer">Privacidade e seus dados</a>.
+            </p>
+
             {confirmando ? (
               <div className={styles.confirmacao} role="alertdialog" aria-labelledby="natal-confirmacao-titulo" aria-describedby="natal-confirmacao-texto">
                 <h3 id="natal-confirmacao-titulo">Confirme a emissão</h3>

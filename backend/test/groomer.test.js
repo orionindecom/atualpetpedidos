@@ -49,8 +49,8 @@ const validGroomer = {
   instagram: "@marinagrooming",
   tiktok: "@marinagrooming",
   observacaoCadastro: "Atende cães de pequeno porte.",
-  senha: "senha-segura",
-  confirmarSenha: "senha-segura",
+  senha: "frase longa e segura de teste",
+  confirmarSenha: "frase longa e segura de teste",
 };
 
 const validTraining = {
