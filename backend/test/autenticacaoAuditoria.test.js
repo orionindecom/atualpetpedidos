@@ -299,3 +299,20 @@ test("liberação de limites para varredura só vale fora de produção e com ba
     }
   }
 });
+
+test("filtros administrativos recusam valores desconhecidos (achado do ZAP)", async () => {
+  const admin = await criar({ tipo: "admin" });
+  const token = await entrar(admin);
+  assert.equal((await http("GET", "/admin/privacidade/solicitacoes?status=abertas", { token })).status, 200);
+  assert.equal((await http("GET", "/admin/privacidade/solicitacoes?status=" + encodeURIComponent("abertas AND 1=1 -- "), { token })).status, 400);
+  assert.equal((await http("GET", "/admin/privacidade/solicitacoes?categoria=" + encodeURIComponent("acesso' OR '1'='1"), { token })).status, 400);
+  // O parser "simple" do Express 5 não cria objetos: "status[$ne]" é outro nome de
+  // parâmetro, ignorado — nunca vira operador do MongoDB.
+  assert.equal((await http("GET", "/admin/privacidade/solicitacoes?status[$ne]=x", { token })).status, 200);
+});
+
+test("a API não anuncia a tecnologia do servidor (X-Powered-By)", async () => {
+  const resposta = await fetch(`${base}/public/legal/documentos`);
+  assert.equal(resposta.headers.get("x-powered-by"), null);
+  assert.equal(resposta.headers.get("x-content-type-options"), "nosniff");
+});

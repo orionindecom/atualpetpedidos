@@ -40,6 +40,9 @@ import { legalPublicRoutes, privacidadePublicRoutes } from "./routes/publicoPriv
 export const createApp = () => {
 const app = express();
 
+// Não anuncia a tecnologia do servidor (achado do OWASP ZAP).
+app.disable("x-powered-by");
+
 const allowedOrigins = parseAllowedOrigins();
 
 app.set("trust proxy", 1);

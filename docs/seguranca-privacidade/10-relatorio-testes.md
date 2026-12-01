@@ -2,15 +2,19 @@
 
 Data: 30/11/2026. Sem dados pessoais reais: banco em memória (`mongodb-memory-server`), provedor de e-mail em memória, contas fictícias.
 
-## 10.1 Resultados
+## 10.1 Resultados (atualizado)
 
 | Suíte | Comando | Resultado |
 |---|---|---|
-| Backend (completa, inclui regressão comercial, logística e Natal) | `cd backend && npm test` | **679/679** (638 anteriores + 41 novos) |
+| Backend completo (regressão comercial, logística, Natal e segurança) | `cd backend && npm test` | **715/715** (638 originais + 77 novos) |
 | Frontend | `cd frontend && npm test` | **287/287** |
-| Lint frontend | `npx eslint src` | sem erros |
-| Build frontend | `npm run build` | ok |
+| Lint / build frontend | `npx eslint src` / `npm run build` | sem erros / ok |
 | Dependências | `npm audit` | backend: 2 moderadas (nodemon, dev); frontend: 0 |
+| Gitleaks (todas as refs / commits da branch) | `.gitleaks.toml` | 2 achados reais no histórico antigo / **0 na branch** |
+| OpenGrep | regras abertas + próprias | 72 achados, 3 verdadeiros corrigidos |
+| OWASP ZAP autenticado (local) | Automation Framework | ver 10.6 |
+
+Regressão do Natal Premiado 2026 incluída na suíte: `natalPremiado`, `natalCumulativo`, `natalMultiplosCupons`, `natalPublicoHttp`, `natalLinkDistribuidor`, `natalRevisao`, `natalTransicao`, `natalAtivacao`, `natalAlertaSincronizacao` (cadastro de pet shops, múltiplos cupons, saldos, ciclos, compras externas, links, cancelamentos, validação e painel) — todos verdes, sem alteração de regras.
 
 ## 10.2 Testes novos (`backend/test/segurancaPrivacidade.test.js`, HTTP real)
 
@@ -74,3 +78,28 @@ Não validado visualmente: formulário público do Natal com link real de distri
 - Testes end-to-end automatizados de navegador (o projeto não possui Playwright configurado; scripts `frontend/scripts/verificar*UI.mjs` existentes não foram estendidos).
 - Envio real pela Resend (sem credenciais).
 - ZAP/OpenGrep/Gitleaks (não instalados).
+
+## 10.6 Integração real com a Resend
+
+| Teste | Resultado |
+|---|---|
+| Chave inválida contra a API real | `validation_error`, 1 tentativa, sem consumo de franquia |
+| Chave salva com prefixo ("Bearer ") no Secret Manager | Detectado e corrigido (versão 2 só com a chave; versão 1 desativada); validação de formato na inicialização |
+| 15 modelos enviados a destinatário autorizado | 15/15 entregues, sem spam (confirmado pelo destinatário) |
+| Idempotência (mesma chave) | Não reenviado |
+| Logo embutido (CID) | 2 envios de conferência entregues |
+| Fluxo completo pela Central (homologação, `HOMOLOG_EMAIL_REAL_PARA`) | "Esqueci minha senha" → e-mail real → nova senha pela tela → login novo 200, senha antiga 401, link reutilizado 400, aviso "senha redefinida" entregue |
+| Erros 429, 5xx, tempo esgotado, cota da Resend, concorrência, várias instâncias, interrupção e MongoDB indisponível | `test/emailResiliencia.test.js` (11 testes) |
+
+Total de e-mails reais usados: 19 (de 100 por dia no plano gratuito).
+
+## 10.7 OWASP ZAP
+
+- Rodada 1 (9 min 51 s de varredura ativa, 5 perfis): 1 alto (falso positivo de SQL Injection no filtro `status`), 1 médio (HTTP local), 1 informativo.
+- Correção: filtros recusam valores desconhecidos (400) — teste "filtros administrativos recusam valores desconhecidos".
+- Rodada 2 (9 min 46 s, após a correção): **SQL Injection não reaparece**; 1 médio (HTTP local — produção usa HTTPS/HSTS), 1 baixo (`X-Powered-By: Express`, corrigido com `app.disable("x-powered-by")` + teste), 1 informativo (fuzzer de User-Agent).
+- Nenhum alerta alto ou crítico restante. Relatórios HTML/JSON ficam fora do repositório (contêm tokens de homologação).
+
+## 10.8 Validação visual (desktop 1366×900 e celular 375×812)
+
+Telas novas desta etapa: Recuperação de 2FA (busca, marcação de conta privilegiada), Retenção (prazos vazios, execução desabilitada), Confirmação imediata em Minha conta. Sem rolagem horizontal; aba ativa passa a rolar para a vista no celular.

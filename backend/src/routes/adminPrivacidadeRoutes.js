@@ -294,10 +294,19 @@ router.put("/configuracao", contaSensivelLimiter, tratar(async (req, res) => {
 router.get("/solicitacoes", tratar(async (req, res) => {
   const { pagina, limite, pular } = paginacao(req);
   const filtro = {};
-  if (Object.hasOwn(STATUS_SOLICITACAO, req.query.status)) filtro.status = req.query.status;
-  else if (req.query.status === "abertas") filtro.status = { $in: STATUS_ABERTOS };
+  // Filtros aceitam só valores conhecidos; qualquer outro valor é recusado (400),
+  // em vez de cair silenciosamente no filtro padrão.
+  const { status, categoria } = req.query;
+  if (status !== undefined && status !== "" && status !== "abertas" && !Object.hasOwn(STATUS_SOLICITACAO, status)) {
+    throw erroConta(400, "Situação inválida.");
+  }
+  if (categoria !== undefined && categoria !== "" && !Object.hasOwn(CATEGORIAS_SOLICITACAO, categoria)) {
+    throw erroConta(400, "Categoria inválida.");
+  }
+  if (Object.hasOwn(STATUS_SOLICITACAO, status)) filtro.status = status;
+  else if (status === "abertas") filtro.status = { $in: STATUS_ABERTOS };
   else filtro.status = { $ne: "aguardando_confirmacao" };
-  if (Object.hasOwn(CATEGORIAS_SOLICITACAO, req.query.categoria)) filtro.categoria = req.query.categoria;
+  if (Object.hasOwn(CATEGORIAS_SOLICITACAO, categoria)) filtro.categoria = categoria;
   if (req.query.vencidas === "true") {
     filtro.prazoEm = { $lt: new Date() };
     filtro.status = { $in: STATUS_ABERTOS };
