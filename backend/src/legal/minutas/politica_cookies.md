@@ -14,7 +14,7 @@ Não depende de consentimento, porque sem ele a Central não funciona.
 
 | Nome | Tipo | Para que serve | Duração |
 |---|---|---|---|
-| `token` | Local Storage | manter você conectado (credencial da sessão) | até sair ou a sessão expirar (8 horas) |
+| `token` | Local Storage | manter você conectado (credencial da sessão) | até sair ou a sessão expirar (atualmente, 24 horas) |
 | `usuario` | Local Storage | nome, perfil e permissões para montar o menu | até sair |
 | `atualpet:sidebar:grupos:*` | Local Storage | lembrar os grupos do menu abertos | até limpar o navegador |
 | `atualpet:pedidos-atualizados` | Local Storage | avisar outras abas abertas que pedidos mudaram | até limpar o navegador |
