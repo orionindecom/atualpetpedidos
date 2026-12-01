@@ -6,8 +6,8 @@
 // Uso:
 //   node src/scripts/testarResendReal.js --somente-erros
 //       Testa chave inválida contra a API real (não consome franquia, não envia nada).
-//   node src/scripts/testarResendReal.js --para=pessoa@dominio --confirmar
-//       Envia 1 exemplo de cada template (15 e-mails) para o destinatário autorizado.
+//   node src/scripts/testarResendReal.js --para=pessoa@dominio --confirmar [--modelos=reset_senha,alerta_seguranca]
+//       Envia 1 exemplo de cada template (15 e-mails, ou só os modelos indicados).
 //
 // Variáveis opcionais: RESEND_SECRET (padrão atualpet-resend-api-key),
 // GCLOUD_PROJECT (padrão atualpet-b2b), GCLOUD_ACCOUNT, EMAIL_FROM.
@@ -52,7 +52,7 @@ const replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
 Object.assign(process.env, {
   NODE_ENV: "development",
   EMAIL_ENABLED: "true",
-  EMAIL_FROM: process.env.EMAIL_FROM || "Central Comercial Atual Pet <no-reply@mail.centralatualpet.com.br>",
+  EMAIL_FROM: process.env.EMAIL_FROM || "Central Atual Pet <no-reply@mail.centralatualpet.com.br>",
   EMAIL_MAX_TENTATIVAS: "2",
   APP_PUBLIC_URL: "https://centralatualpet.com.br",
 });
@@ -99,7 +99,9 @@ try {
       ["termos_atualizados", { nome: "Pessoa Teste", documentos: "Termos de Uso e Política de Privacidade", url: "https://centralatualpet.com.br/termos-de-uso" }],
     ];
     const lote = Date.now();
-    for (const [tipo, dados] of casos) {
+    // --modelos=reset_senha,alerta_seguranca limita os envios (economiza a franquia).
+    const filtro = typeof args.modelos === "string" ? args.modelos.split(",").map((m) => m.trim()) : null;
+    for (const [tipo, dados] of casos.filter(([tipo]) => !filtro || filtro.includes(tipo))) {
       const resultado = await enviarEmail({ tipo, para: destinatario, chaveIdempotencia: `teste-real/${lote}/${tipo}`, dados });
       resultados.push([tipo, resultado.status, resultado.erro || "", ""]);
     }

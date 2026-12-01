@@ -5,7 +5,7 @@ import { esperar, hashEmail, mascararEmail, normalizarEmail } from "../../utils/
 import { decrementar, incrementarSeAbaixo, lerContador, consumirLimite } from "../limiteDistribuidoService.js";
 import { registrarEvento } from "../eventoSegurancaService.js";
 import { criarProvedorResend } from "./provedores.js";
-import { PRIORIDADE_TEMPLATE, renderizarTemplate } from "./templates.js";
+import { PRIORIDADE_TEMPLATE, anexosLayout, renderizarTemplate } from "./templates.js";
 
 // Serviço central de e-mails transacionais.
 // - Um único ponto de envio (controllers nunca chamam a Resend diretamente).
@@ -199,7 +199,7 @@ export const enviarEmail = async ({ tipo, para, dados, usuarioId = null, chaveId
     tentativasFeitas = tentativa;
     try {
       const resultado = await comTempoLimite(provedor.enviar({
-        de: config.remetente || "Central Comercial Atual Pet <no-reply@localhost>",
+        de: config.remetente || "Central Atual Pet <no-reply@localhost>",
         para: destinatario,
         responderPara: config.responderPara || undefined,
         assunto: conteudo.assunto,
@@ -207,6 +207,7 @@ export const enviarEmail = async ({ tipo, para, dados, usuarioId = null, chaveId
         texto: conteudo.texto,
         chaveIdempotencia: registro.chaveIdempotencia,
         tags: [{ name: "categoria", value: tipo.replace(/[^a-zA-Z0-9_-]/g, "_") }],
+        anexos: anexosLayout(),
       }), config.timeoutMs);
       await atualizarEnvio(registro._id, {
         status: "enviado",

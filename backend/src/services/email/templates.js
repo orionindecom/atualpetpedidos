@@ -1,3 +1,7 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 // Templates transacionais da Central Comercial Atual Pet.
 // Cada template devolve { assunto, html, texto }. Todo valor dinâmico é
 // escapado. Não há imagens remotas, pixels de rastreamento nem links
@@ -5,6 +9,17 @@
 // domínio de envio (configuração da Resend, desligada por padrão).
 
 const COR_PRIMARIA = "#2D8F8B";
+
+// Logo enviado como imagem embutida (CID) em cada mensagem: aparece sem depender
+// de imagem remota, não permite rastrear abertura e não precisa de hospedagem.
+export const LOGO_CONTENT_ID = "logo-atualpet";
+let logoCache = null;
+export const anexosLayout = () => {
+  if (!logoCache) {
+    logoCache = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "assets", "email", "logo-atualpet-email.png"));
+  }
+  return [{ nome: "logo-atualpet.png", conteudo: logoCache, contentId: LOGO_CONTENT_ID, tipo: "image/png" }];
+};
 const COR_FUNDO = "#f5f7fa";
 const COR_TEXTO = "#1f2a37";
 const COR_SUAVE = "#5b6b7b";
@@ -46,9 +61,11 @@ const layout = ({ titulo, previa, blocosHtml, rodape }) => `<!doctype html>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:${COR_FUNDO};">
   <tr><td align="center" style="padding:24px 12px;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e3e8ee;">
-      <tr><td style="background:linear-gradient(135deg,#68C1BD,${COR_PRIMARIA});background-color:${COR_PRIMARIA};padding:20px 28px;">
-        <div style="font-size:18px;font-weight:700;color:#ffffff;">Atual Pet</div>
-        <div style="font-size:13px;color:#e8f6f5;">Central Comercial</div>
+      <tr><td style="background:#ffffff;padding:18px 28px 14px;border-bottom:4px solid #68C1BD;">
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
+          <td style="vertical-align:middle;"><img src="cid:${LOGO_CONTENT_ID}" width="130" height="78" alt="Atual Pet" style="display:block;border:0;outline:none;width:130px;height:78px;"></td>
+          <td style="vertical-align:middle;padding-left:14px;font-size:13px;font-weight:700;color:${COR_PRIMARIA};letter-spacing:.02em;">Central Comercial</td>
+        </tr></table>
       </td></tr>
       <tr><td style="padding:28px;">
         <h1 style="margin:0 0 18px;font-size:20px;line-height:1.3;color:${COR_TEXTO};">${escaparHtml(titulo)}</h1>

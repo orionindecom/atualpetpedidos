@@ -39,7 +39,7 @@ export const criarProvedorResend = (apiKey) => {
   const cliente = new Resend(apiKey);
   return {
     nome: "resend",
-    async enviar({ de, para, responderPara, assunto, html, texto, chaveIdempotencia, tags }) {
+    async enviar({ de, para, responderPara, assunto, html, texto, chaveIdempotencia, tags, anexos }) {
       let resposta;
       try {
         resposta = await cliente.emails.send(
@@ -51,6 +51,8 @@ export const criarProvedorResend = (apiKey) => {
             text: texto,
             ...(responderPara ? { replyTo: responderPara } : {}),
             ...(tags?.length ? { tags } : {}),
+            // Imagens embutidas (logo) referenciadas no HTML por cid:<contentId>.
+            ...(anexos?.length ? { attachments: anexos.map((a) => ({ filename: a.nome, content: a.conteudo, contentId: a.contentId, contentType: a.tipo })) } : {}),
           },
           { idempotencyKey: chaveIdempotencia }
         );

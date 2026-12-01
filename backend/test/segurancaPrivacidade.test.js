@@ -459,7 +459,11 @@ test("e-mail: templates têm HTML e texto, escapam conteúdo e não têm imagens
   await enviarEmail({ tipo: "alerta_seguranca", para: "z@teste.local", chaveIdempotencia: "tpl/1", dados: { nome: "<script>x</script>", descricao: "teste", em: new Date() } });
   const [mensagem] = provedor.mensagens;
   assert.ok(mensagem.html.includes("&lt;script&gt;"));
-  assert.equal(/<img/i.test(mensagem.html), false);
+  // Só o logo embutido (cid:), nenhuma imagem remota que permita rastrear a abertura.
+  assert.match(mensagem.html, /<img src="cid:logo-atualpet"/);
+  assert.equal(/<img[^>]+src="https?:/i.test(mensagem.html), false);
+  assert.equal(mensagem.anexos[0].contentId, "logo-atualpet");
+  assert.ok(mensagem.anexos[0].conteudo.length > 1000);
   assert.ok(mensagem.texto.length > 20);
 });
 

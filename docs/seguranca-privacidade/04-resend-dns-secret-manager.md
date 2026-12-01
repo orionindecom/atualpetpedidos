@@ -69,7 +69,7 @@ Variáveis comuns (não secretas):
 ```
 APP_PUBLIC_URL=https://centralatualpet.com.br
 EMAIL_ENABLED=true
-EMAIL_FROM=Central Comercial Atual Pet <no-reply@mail.centralatualpet.com.br>
+EMAIL_FROM=Central Atual Pet <no-reply@mail.centralatualpet.com.br>
 EMAIL_REPLY_TO=[[e-mail de suporte, opcional]]
 SUPORTE_EMAIL_CONTATO=[[contato de suporte]]
 PRIVACIDADE_EMAIL_CONTATO=[[canal de privacidade]]
