@@ -102,6 +102,8 @@ export const validarConfigSeguranca = () => {
 
   if (email.habilitado) {
     if (!email.apiKey) problemas.push("RESEND_API_KEY (EMAIL_ENABLED=true)");
+    // Só a chave (re_...), sem "Bearer", aspas ou espaços.
+    else if (!/^re_[A-Za-z0-9_]+$/.test(email.apiKey)) problemas.push("RESEND_API_KEY no formato re_... (sem prefixo, aspas ou espaços)");
     if (!email.remetente) problemas.push("EMAIL_FROM (EMAIL_ENABLED=true)");
   }
 
