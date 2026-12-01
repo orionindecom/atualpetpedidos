@@ -46,7 +46,7 @@ Navegador ──HTTPS──> Vercel (SPA React)
 
 ### Minha conta (`/api/conta`) — autenticadas
 
-Livres de pendência (regularização/direitos): `GET /perfil`, `POST /email/verificacao`, `POST /2fa/iniciar`, `POST /2fa/confirmar`, `GET /documentos/pendentes`, `GET|POST /aceites`, `GET|POST /consentimentos`, `GET|POST /privacidade/solicitacoes`, `POST /privacidade/solicitacoes/:id/cancelar`, `GET /privacidade/exportacao`.
+Livres de pendência (regularização/direitos): `GET /privacidade/confirmacao` (confirmação simplificada imediata, art. 19, I), `GET /perfil`, `POST /email/verificacao`, `POST /2fa/iniciar`, `POST /2fa/confirmar`, `GET /documentos/pendentes`, `GET|POST /aceites`, `GET|POST /consentimentos`, `GET|POST /privacidade/solicitacoes`, `POST /privacidade/solicitacoes/:id/cancelar`, `GET /privacidade/exportacao`.
 
 Sujeitas a pendências: `PATCH /perfil`, `POST /senha`, `POST /email`, `DELETE /email/alteracao`, `GET /sessoes`, `DELETE /sessoes/:id`, `POST /sessoes/encerrar-outras`, `GET /seguranca/eventos`, `POST /2fa/desativar`, `POST /2fa/codigos-recuperacao`, `GET|POST /encerramento`.
 
@@ -63,7 +63,7 @@ Sujeitas a pendências: `PATCH /perfil`, `POST /senha`, `POST /email`, `DELETE /
 
 ### Administração (`/api/admin/privacidade`, permissão `privacidade`)
 
-`GET /resumo`, `GET /aceites/usuarios`, `GET /aceites/exportacao` (CSV com proteção contra fórmula), `GET /usuarios/:id/aceites`, `GET|POST /documentos`, `GET|PATCH|DELETE /documentos/:id`, `POST /documentos/:id/publicar` (reautenticação + "PUBLICAR"), `POST /documentos/comunicar`, `GET|PUT /configuracao` (reautenticação), `GET /solicitacoes`, `GET|PATCH /solicitacoes/:id`, `GET /solicitacoes/:id/encerramento/previa`, `POST /solicitacoes/:id/encerramento` (reautenticação + "ENCERRAR CONTA"), `GET /consentimentos`, `GET /eventos`, `GET /emails`, `POST /usuarios/:id/2fa/redefinir` (também exige `usuarios`).
+`GET /resumo`, `GET /aceites/usuarios`, `GET /aceites/exportacao` (CSV com proteção contra fórmula), `GET /usuarios/:id/aceites`, `GET|POST /documentos`, `GET|PATCH|DELETE /documentos/:id`, `POST /documentos/:id/publicar` (reautenticação + "PUBLICAR"), `POST /documentos/comunicar`, `GET|PUT /configuracao` (reautenticação), `GET /solicitacoes`, `GET|PATCH /solicitacoes/:id`, `GET /solicitacoes/:id/encerramento/previa`, `POST /solicitacoes/:id/encerramento` (reautenticação + "ENCERRAR CONTA"), `GET /consentimentos`, `GET /eventos`, `GET /emails`, `GET /usuarios?busca=` e `POST /usuarios/:id/2fa/redefinir` (também exigem `usuarios`; a redefinição pede método de confirmação da identidade, justificativa ≥ 20 caracteres, "REDEFINIR 2FA" e reautenticação; conta privilegiada só por admin com 2FA ativo; 1 por conta a cada 24 h), `GET /retencao`, `PUT /retencao/:categoria` (reautenticação), `POST /retencao/:categoria/simular`, `POST /retencao/:categoria/executar` ("DESCARTAR" + reautenticação + `RETENCAO_EXECUCAO_HABILITADA` + validação jurídica), `POST /retencao/:categoria/bloqueios`.
 
 ## 3.4 Entidades novas
 
@@ -79,6 +79,8 @@ Sujeitas a pendências: `PATCH /perfil`, `POST /senha`, `POST /email`, `DELETE /
 | `Consentimento` (`consentimentos`) | usuarioId, finalidade, concedido, versaoTexto, origem, registradoEm | histórico imutável |
 | `SolicitacaoTitular` (`solicitacoes_titulares`) | protocolo, origem, usuarioId, solicitante, identidadeVerificada, categoria, descricao, status, abertaEm, prazoEm, prazoTipo, responsavelId, resposta, historico | **único** protocolo; TTL para não confirmadas |
 | `ContadorProtocolo`, `ConfiguracaoPrivacidade` | sequência anual; aceite obrigatório e perfis | — |
+| `ConfiguracaoRetencao` (`configuracoes_retencao`) | prazos por categoria, validação jurídica | — |
+| `BloqueioRetencao` (`bloqueios_retencao`) | categoria, documentoId, motivo, autor | categoria+documentoId |
 
 Campos novos em `Usuario`: `ultimoLogin`, `emailVerificadoEm`, `senhaAlteradaEm`, `alteracaoEmail`, `mfa` (segredos com `select: false`), `aceitesVigentes`, `encerradaEm`. Migração de dados: **nenhuma** (campos ausentes = sem verificação, sem aceite, sem 2FA).
 
@@ -98,6 +100,11 @@ Ver `backend/.env.example`. Principais:
 | `SESSAO_EXIGIR_ID` | `false` | Recusa tokens sem sessão |
 | `ACEITE_OBRIGATORIO_DESATIVADO` | `false` | Interruptor de emergência |
 | `EXIGIR_EMAIL_VERIFICADO` | `false` | Bloqueio por e-mail não verificado |
-| `SENHA_VERIFICAR_VAZAMENTO` | `false` | Consulta k-anonimato à Pwned Passwords |
+| `SENHA_VERIFICAR_VAZAMENTO` | `true` em produção | Consulta k-anonimato à Pwned Passwords |
+| `SENHA_TAMANHO_MINIMO` | 15 (mínimo aceito: 15) | Tamanho mínimo de novas senhas |
+| `RETENCAO_EXECUCAO_HABILITADA` | `false` | Libera a execução real do descarte |
+| `HOMOLOG_SEM_LIMITES` | — | Só homologação local (ignorada em produção e com banco não local) |
+
+Senhas: mínimo de 15 caracteres, máximo de 128, sem regras de composição; senhas acima de 72 bytes recebem pré-hash SHA-256 antes do bcrypt (prefixo `bcrypt-sha256$v1$`), sem truncamento. Hashes antigos continuam válidos.
 
 Ativação do aceite obrigatório: painel **Privacidade e LGPD › Configuração** (com reautenticação).

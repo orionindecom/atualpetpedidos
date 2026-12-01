@@ -303,9 +303,54 @@ Object.assign(process.env, {
   MFA_ENCRYPTION_KEY: process.env.HOMOLOG_MFA_KEY || (await import("node:crypto")).randomBytes(32).toString("base64"),
 });
 const { definirProvedorEmail } = await import("../services/email/emailService.js");
-const { criarProvedorMemoria } = await import("../services/email/provedores.js");
+const { criarProvedorMemoria, criarProvedorResend } = await import("../services/email/provedores.js");
 const caixaHomologacao = criarProvedorMemoria();
-definirProvedorEmail(caixaHomologacao);
+
+// HOMOLOG_EMAIL_REAL_PARA=<e-mail autorizado>: envia de verdade pela Resend SOMENTE
+// para esse endereço (chave lida do Secret Manager, nunca impressa) e mantém a
+// cópia local em http://127.0.0.1:5001. Cria a conta "Conta de teste real" com esse e-mail.
+const emailReal = String(process.env.HOMOLOG_EMAIL_REAL_PARA || "").trim().toLowerCase();
+if (emailReal) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailReal)) {
+    console.error("HOMOLOG_EMAIL_REAL_PARA inválido.");
+    process.exit(1);
+  }
+  const { spawnSync } = await import("node:child_process");
+  const conta = process.env.GCLOUD_ACCOUNT || "";
+  if (conta && !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(conta)) process.exit(1);
+  const leitura = spawnSync(process.platform === "win32" ? "gcloud.cmd" : "gcloud", [
+    "secrets", "versions", "access", "latest", "--secret=atualpet-resend-api-key", "--project=atualpet-b2b", ...(conta ? [`--account=${conta}`] : []),
+  ], { encoding: "utf8", shell: process.platform === "win32" });
+  const chave = leitura.status === 0 ? leitura.stdout.trim() : "";
+  if (!/^re_[A-Za-z0-9_]+$/.test(chave)) {
+    console.error("Não foi possível ler a chave da Resend no Secret Manager.");
+    process.exit(1);
+  }
+  const resend = criarProvedorResend(chave);
+  Object.assign(process.env, { EMAIL_FROM: "Central Atual Pet <no-reply@mail.centralatualpet.com.br>", RESEND_API_KEY: chave });
+  definirProvedorEmail({
+    nome: "resend+homologacao",
+    async enviar(mensagem) {
+      await caixaHomologacao.enviar(mensagem);
+      if (mensagem.para !== emailReal) return { id: "somente-local" };
+      return resend.enviar(mensagem);
+    },
+  });
+  const { gerarHashSenha } = await import("../utils/senhaHash.js");
+  await Usuario.create({
+    nomeResponsavel: "Conta de teste real",
+    email: emailReal,
+    senha: await gerarHashSenha(process.env.HOMOLOG_SENHA_TESTE_REAL || "conta de teste real da homologacao", 10),
+    tipo: "cliente",
+    statusCadastro: "aprovado",
+    ativo: true,
+    tabelaPrecoId: tabela._id,
+    razaoSocial: "Conta de Teste Real LTDA",
+    nomeFantasia: "Conta de Teste Real",
+  });
+} else {
+  definirProvedorEmail(caixaHomologacao);
+}
 const { createServer } = await import("node:http");
 createServer((req, res) => {
   const escapar = (valor) => String(valor).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);

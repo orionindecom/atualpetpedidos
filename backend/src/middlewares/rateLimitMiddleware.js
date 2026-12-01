@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { limitesDesativadosParaVarredura } from "../utils/limitesHomologacao.js";
 
 const stores = new Map();
 const MAX_KEYS_PER_STORE = 100000;
@@ -35,6 +36,7 @@ export const rateLimit = ({
   const store = stores.get(keyPrefix);
 
   return (req, res, next) => {
+    if (limitesDesativadosParaVarredura()) return next();
     const now = Date.now();
     const key = keyGenerator(req);
     const current = store.get(key);

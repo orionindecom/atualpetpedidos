@@ -280,3 +280,22 @@ test("rotas públicas e de saúde não dependem de aceite", async () => {
   assert.equal((await http("GET", "/public/natal-2026/config")).status, 200);
   assert.equal((await fetch(`${base.replace("/api", "")}/health/live`)).status, 200);
 });
+
+test("liberação de limites para varredura só vale fora de produção e com banco local", async () => {
+  const { limitesDesativadosParaVarredura } = await import("../src/utils/limitesHomologacao.js");
+  const original = { ...process.env };
+  try {
+    Object.assign(process.env, { HOMOLOG_SEM_LIMITES: "true", NODE_ENV: "production", MONGO_URI: "mongodb://127.0.0.1:27017/x" });
+    assert.equal(limitesDesativadosParaVarredura(), false);
+    Object.assign(process.env, { NODE_ENV: "development", MONGO_URI: "mongodb+srv://usuario:senha@cluster/x" });
+    assert.equal(limitesDesativadosParaVarredura(), false);
+    Object.assign(process.env, { MONGO_URI: "mongodb://127.0.0.1:27017/x", HOMOLOG_SEM_LIMITES: "false" });
+    assert.equal(limitesDesativadosParaVarredura(), false);
+    process.env.HOMOLOG_SEM_LIMITES = "true";
+    assert.equal(limitesDesativadosParaVarredura(), true);
+  } finally {
+    for (const chave of ["HOMOLOG_SEM_LIMITES", "NODE_ENV", "MONGO_URI"]) {
+      if (original[chave] === undefined) delete process.env[chave]; else process.env[chave] = original[chave];
+    }
+  }
+});

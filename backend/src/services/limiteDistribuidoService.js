@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { ContadorUso } from "../models/seguranca.js";
+import { limitesDesativadosParaVarredura } from "../utils/limitesHomologacao.js";
 
 // Limites de uso compartilhados entre instâncias (janela fixa em MongoDB).
 // Complementa o limitador em memória já existente, que vale por instância.
@@ -28,6 +29,7 @@ const incrementar = async (_id, expiraEm) => {
  * Sem banco disponível, não bloqueia (o limitador em memória continua ativo).
  */
 export const consumirLimite = async (chave, { max, janelaMs }) => {
+  if (limitesDesativadosParaVarredura()) return { permitido: true, restante: max, retryAfterSegundos: 0 };
   if (!bancoDisponivel()) return { permitido: true, restante: max, retryAfterSegundos: 0, indisponivel: true };
   const agora = Date.now();
   const inicio = Math.floor(agora / janelaMs) * janelaMs;

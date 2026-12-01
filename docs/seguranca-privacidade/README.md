@@ -1,6 +1,6 @@
 # Segurança, Privacidade e LGPD — Central Comercial Atual Pet
 
-Documentação da atualização da branch `feat/security-privacy-lgpd` (30/11/2026).
+Documentação da atualização da branch `feat/security-privacy-lgpd` (30/11 a 01/12/2026).
 
 > **Importante:** este material não declara conformidade integral com a LGPD. As minutas legais, as bases legais e os prazos de retenção dependem de validação jurídica e operacional.
 
@@ -17,7 +17,10 @@ Documentação da atualização da branch `feat/security-privacy-lgpd` (30/11/20
 | 9 | [09-relatorio-seguranca.md](09-relatorio-seguranca.md) | Auditoria: achados por criticidade |
 | 10 | [10-relatorio-testes.md](10-relatorio-testes.md) | Testes executados e cobertura |
 | 11 | [11-homologacao-publicacao-rollback.md](11-homologacao-publicacao-rollback.md) | Checklist de homologação, publicação e rollback |
-| 12 | [12-pendencias.md](12-pendencias.md) | Pendências jurídicas, administrativas e operacionais |
+| 12 | [12-pendencias.md](12-pendencias.md) | **Informações da empresa necessárias** e pendências |
+| 13 | [13-credenciais-historico-e-revogacao.md](13-credenciais-historico-e-revogacao.md) | Credenciais no histórico Git e procedimento de revogação |
+| 14 | [14-adr-armazenamento-token.md](14-adr-armazenamento-token.md) | Decisão sobre JWT no localStorage × cookie HttpOnly |
+| 15 | [15-revisao-preview-vercel.md](15-revisao-preview-vercel.md) | Segurança das prévias da Vercel |
 
 Minutas dos documentos legais (importáveis pelo painel como rascunho):
 

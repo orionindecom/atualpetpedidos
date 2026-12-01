@@ -24,6 +24,10 @@ function MinhaConta() {
   const carregar = useCallback(() => setVersao((atual) => atual + 1), []);
 
   useEffect(() => {
+    document.getElementById(`aba-${aba}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [aba]);
+
+  useEffect(() => {
     let ativo = true;
     api.get("/conta/perfil")
       .then(({ data }) => { if (ativo) setEstado({ carregando: false, dados: data, erro: "" }); })

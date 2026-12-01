@@ -22,6 +22,22 @@
 
 Responsável pela revisão anual: [[definir]].
 
+## Infraestrutura implementada (aba Retenção do painel)
+
+- Categorias com prazo definido pela empresa: cadastros reprovados, cadastros pendentes abandonados, solicitações encerradas, consentimentos de contas encerradas, contatos copiados em pedidos de contas encerradas e participantes do Natal 2026 (contados a partir do sorteio).
+- **Nenhum prazo vem preenchido.** Sem prazo, nada é elegível.
+- Simulação (dry-run) sempre disponível; execução real exige prazo, marcação de validação jurídica, `RETENCAO_EXECUCAO_HABILITADA=true`, reautenticação e "DESCARTAR".
+- Bloqueio por registro (processo, auditoria, pedido do titular).
+- Auditoria em `eventos_seguranca` (só contagens, sem dados pessoais).
+
+## Risco de reidentificação após anonimização
+
+- **CNPJ e razão social conservados** identificam diretamente empresários individuais e MEIs (o nome pode estar na razão social). Tratar como dado pessoal nesses casos.
+- **Cupons, valores e datas do Natal** + CNPJ do pet shop permitem reidentificar o responsável cruzando com fontes externas.
+- **Identificadores internos** (`_id`, protocolo) ligam registros anonimizados a pedidos e eventos conservados: são pseudônimos, não anonimização plena (LGPD, art. 13, §4º).
+- **Textos livres** (observações, descrições) podem conter nomes; a rotina substitui descrição e resposta das solicitações, mas observações em pedidos não são alteradas.
+- **Backups** mantêm a versão anterior até expirarem.
+
 ## Procedimento de descarte
 
 1. Identificar a categoria vencida (relatório administrativo — a criar).

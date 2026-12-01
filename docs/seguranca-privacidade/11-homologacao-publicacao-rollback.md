@@ -22,7 +22,8 @@
 
 1. **Backup**: snapshot/backup on-demand do cluster Atlas (painel Atlas) e anotar a revisão atual do Cloud Run e o deploy atual da Vercel.
 2. **Segredos**: criar `atualpet-resend-api-key` e `atualpet-mfa-encryption-key` (documento 4) — ou publicar primeiro com `EMAIL_ENABLED=false` e sem `MFA_ENCRYPTION_KEY` (2FA fica indisponível, sem erro).
-3. **Índices**: `CONFIRM_INDEX_CREATION=true INDEX_MODELS=Sessao,TokenSeguranca,ContadorUso,EmailEnvio,EventoSeguranca,DocumentoLegal,AceiteDocumento,Consentimento,SolicitacaoTitular npm run db:create-indexes` (só cria; não altera dados).
+3. **Variáveis**: `EMAIL_ENABLED=true`, `EMAIL_FROM=Central Atual Pet <no-reply@mail.centralatualpet.com.br>`, `APP_PUBLIC_URL=https://centralatualpet.com.br`, `PRIVACIDADE_EMAIL_CONTATO`, `SUPORTE_EMAIL_CONTATO`; segredos `RESEND_API_KEY=atualpet-resend-api-key:latest` e `MFA_ENCRYPTION_KEY=atualpet-mfa-encryption-key:latest` (já criados). **Não** definir `HOMOLOG_SEM_LIMITES` nem `RETENCAO_EXECUCAO_HABILITADA`.
+3b. **Índices**: `CONFIRM_INDEX_CREATION=true INDEX_MODELS=Sessao,TokenSeguranca,ContadorUso,EmailEnvio,EventoSeguranca,DocumentoLegal,AceiteDocumento,Consentimento,SolicitacaoTitular,BloqueioRetencao npm run db:create-indexes` (só cria; não altera dados).
 4. **Backend** primeiro (`privado/deploy/3-publicar-backend.sh`, com as novas variáveis), sem tráfego (`--no-traffic`), testar `/health/ready`, login e `/api/public/legal/documentos` pela URL da revisão; depois promover.
 5. **Frontend**: merge na `main` (a Vercel publica sozinha).
 6. **Verificação pós-publicação**: login de cada perfil, operação por PIN, formulário do Natal, Minha conta, painel LGPD.

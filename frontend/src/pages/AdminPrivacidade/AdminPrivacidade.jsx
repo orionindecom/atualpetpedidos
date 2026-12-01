@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import Navbar from "../../components/Navbar/Navbar";
 import VisaoGeral from "./VisaoGeral";
@@ -33,6 +34,10 @@ function AdminPrivacidade() {
     document.getElementById(`aba-lgpd-${proximo.id}`)?.focus();
   };
   const { Componente } = atual;
+  // No celular, a aba ativa pode ficar fora da área visível da barra de abas.
+  useEffect(() => {
+    document.getElementById(`aba-lgpd-${atual.id}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [atual.id]);
 
   return (
     <>
